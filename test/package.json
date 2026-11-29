@@ -16,10 +16,10 @@
     "@edge-sonic/shared": "workspace:*",
     "@edge-sonic/subsonic": "workspace:*",
     "@edge-sonic/webdav": "workspace:*",
-    "@rexezuge/d1": "1.9.4",
-    "@rexezuge/errors": "1.9.4",
-    "@rexezuge/runtime": "1.9.4",
-    "@rexezuge/shared": "1.9.4",
+    "@rexezuge/d1": "catalog:",
+    "@rexezuge/errors": "catalog:",
+    "@rexezuge/runtime": "catalog:",
+    "@rexezuge/shared": "catalog:",
     "vitest": "4.1.11"
   },
   "devDependencies": {

@@ -19,10 +19,10 @@
   "dependencies": {
     "@edge-sonic/shared": "workspace:*",
     "@edge-sonic/subsonic": "workspace:*",
-    "@rexezuge/d1": "1.9.4",
-    "@rexezuge/errors": "1.9.4",
-    "@rexezuge/identity": "1.9.4",
-    "@rexezuge/shared": "1.9.4"
+    "@rexezuge/d1": "catalog:",
+    "@rexezuge/errors": "catalog:",
+    "@rexezuge/identity": "catalog:",
+    "@rexezuge/shared": "catalog:"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
