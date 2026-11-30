@@ -31,6 +31,8 @@
     "@edge-sonic/shared": "workspace:*",
     "@edge-sonic/subsonic": "workspace:*",
     "@edge-sonic/webdav": "workspace:*",
+    "@rexezuge/cli": "catalog:",
+    "@rexezuge/testing": "catalog:",
     "@testing-library/jest-dom": "7.0.1",
     "@testing-library/react": "16.3.3",
     "@types/node": "26.6.11",
