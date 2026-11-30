@@ -10,9 +10,11 @@
  * `NotFound` is `code=70`, as everywhere on this surface; every other failure is `code=0` with the kit's message.
  * `Unauthorized` is never `code=40`: that code means "wrong Subsonic credential", and a kit-level rejection is not one.
  *
- * TODO(sdk): the shape callback receives `{ status, type, code, message }` and no request, so these bodies are
- * always XML (the protocol default) even when the client asked for `f=json`. Proposed fix: pass the `Request`
- * (or its URL) as a second argument of `toBody`, so a dialect can read `f` and `callback`.
+ * The body follows the client's `f` query parameter, read from the request context the kit hands `toBody`: `f=json`
+ * is answered as Subsonic JSON (`{ "subsonic-response": { status: "failed", ... } }`), everything else (no `f`, `xml`,
+ * `jsonp`, an unknown value) as XML, the protocol default. A form-encoded `POST` carries `f` in its body, which a shape
+ * never sees, so such a request gets the XML default; and `jsonp` is XML too because the kit has no way to wrap a
+ * callback around an error body.
  *
  * ### `/share`: a person in a browser
  *
@@ -21,18 +23,22 @@
 import { errorDocument, escapeXml } from '@rexezuge/http';
 import type { ErrorBoundaryOptions } from '@rexezuge/http/hono';
 import { API_BASE_PATH, DEFAULT_FORMAT, ErrorCode, SubsonicError, errorEnvelopeBody } from '@edge-sonic/subsonic';
+import type { ResponseFormat } from '@edge-sonic/subsonic';
 
 type ErrorShapes = NonNullable<ErrorBoundaryOptions['shapes']>;
 
-function subsonicBody(error: { type: string; message: string }): string {
+function subsonicBody(error: { type: string; message: string }, format: ResponseFormat = DEFAULT_FORMAT): string {
   const code = error.type === 'NotFound' ? ErrorCode.NotFound : ErrorCode.Generic;
-  return errorEnvelopeBody(new SubsonicError(code, error.message), { format: DEFAULT_FORMAT });
+  return errorEnvelopeBody(new SubsonicError(code, error.message), { format });
 }
 
 const ERROR_SHAPES: ErrorShapes = [
   {
     match: `${API_BASE_PATH}/*`,
-    toBody: (error) => errorDocument(subsonicBody(error), 'application/xml'),
+    toBody: (error, request) =>
+      request.url.searchParams.get('f') === 'json'
+        ? (JSON.parse(subsonicBody(error, 'json')) as Record<string, unknown>)
+        : errorDocument(subsonicBody(error), 'application/xml'),
   },
   {
     match: '/share/*',

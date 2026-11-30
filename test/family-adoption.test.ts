@@ -103,6 +103,40 @@ describe('a rejection the kit answers on /rest', () => {
     expect(text).not.toContain('Exception');
   });
 
+  it('is Subsonic JSON when the client asked for f=json, with the same status and headers', async () => {
+    const response = await harness.fetch(`${ORIGIN}/rest/ping.view?f=json`, {}, { method: 'PROPFIND' });
+    expect(response.status).toBe(405);
+    expect(response.headers.get('allow')).toContain('GET');
+    expect(response.headers.get('content-type')).toContain('application/json');
+    const body = (await response.json()) as { 'subsonic-response': { status: string; error: { code: number; message: string } } };
+    expect(body['subsonic-response'].status).toBe('failed');
+    expect(body['subsonic-response'].error.code).toBe(0);
+    expect(body).not.toHaveProperty('Exception');
+  });
+
+  it('stays XML for xml, jsonp, an unknown f and no f at all', async () => {
+    for (const query of ['?f=xml', '?f=jsonp&callback=cb', '?f=yaml', '']) {
+      const response = await harness.fetch(`${ORIGIN}/rest/ping.view${query}`, {}, { method: 'PROPFIND' });
+      expect(response.status, query).toBe(405);
+      expect(response.headers.get('content-type'), query).toContain('application/xml');
+      expect(await response.text(), query).toContain('<subsonic-response');
+    }
+  });
+
+  it('is Subsonic JSON for an oversized body too, when f=json is on the query', async () => {
+    const response = await harness.fetch(
+      `${ORIGIN}/rest/ping.view?f=json`,
+      {},
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', 'content-length': String(2 * 1024 * 1024) },
+        body: 'u=x',
+      },
+    );
+    expect(response.status).toBe(413);
+    expect(((await response.json()) as { 'subsonic-response': { status: string } })['subsonic-response'].status).toBe('failed');
+  });
+
   it('is a 413 envelope for an oversized body, before any credential is read', async () => {
     const response = await harness.fetch(
       `${ORIGIN}/rest/ping.view`,
