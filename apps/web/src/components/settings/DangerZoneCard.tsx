@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle } from 'lucide-react';
-import { TypeToConfirmModal } from '../modals/TypeToConfirmModal';
 import {
   confirmPhraseForAll,
   confirmPhraseForLibrary,
@@ -11,7 +10,7 @@ import {
   describeLibraryDrop,
 } from '../../lib/indexDrop';
 import type { LibraryIndexStats } from '../../types';
-import { Button, Card, CardHeader, CardTitle } from '@rexezuge/web';
+import { Button, Card, CardHeader, CardTitle, TypeToConfirmModal } from '@rexezuge/web';
 
 /**
  * The Danger Zone: drop a scanned index, keeping the library registered.
@@ -222,6 +221,9 @@ function DangerZoneCard({
           description={describeAllDrop(t, libraries.length)}
           expectedName={confirmPhraseForAll()}
           confirmLabel={t('danger.confirmAllAction', 'Drop every index')}
+          cancelLabel={t('common.cancel', 'Cancel')}
+          copyLabel={t('common.copyToClipboard', 'Copy to clipboard')}
+          promptLabel={t('common.typeToConfirm', 'Type {{name}} to confirm', { name: confirmPhraseForAll() })}
           loading={dropping === 'all'}
           cost={<DropCost songs={totalSongs} nodes={totalNodes} total={total ?? 0} />}
           onConfirm={() => void run(onDropAll)}
@@ -234,6 +236,9 @@ function DangerZoneCard({
           description={describeLibraryDrop(t, armedLibrary.slug)}
           expectedName={confirmPhraseForLibrary(armedLibrary.slug)}
           confirmLabel={t('danger.dropIndex', 'Drop index')}
+          cancelLabel={t('common.cancel', 'Cancel')}
+          copyLabel={t('common.copyToClipboard', 'Copy to clipboard')}
+          promptLabel={t('common.typeToConfirm', 'Type {{name}} to confirm', { name: confirmPhraseForLibrary(armedLibrary.slug) })}
           loading={dropping === armedLibrary.id}
           cost={
             <DropCost
