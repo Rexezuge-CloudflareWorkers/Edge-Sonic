@@ -1,0 +1,44 @@
+{
+  "$schema": "./node_modules/@rexezuge/tooling/schema/manifest.schema.json",
+  "name": "edge-sonic",
+  "scope": "@edge-sonic",
+  "features": {
+    // The SPA is embedded in the API worker (served from the generated spa-shell) and also deployed to Pages, which forwards to the worker.
+    "web": { "pages": true, "spaShell": true },
+    "d1": { "binding": "DB", "database": "edge-sonic-db", "migrationsDir": "migrations" },
+    // KV is a cache only: the server is built to answer identically without it.
+    "kv": { "bindings": ["CACHE"] },
+    "background": true,
+    "backupD1": true,
+    // Three AES-GCM keys, one per feature (user passwords, WebDAV credentials, remote import credentials). Their Secrets Store
+    // names end in `-encryption-key`, so `rexezuge init-secrets` generates each one by name shape; none is `external`.
+    "durableObjects": ["ScanWorker", "PlayCountImportWorker", "MediaWorker", "EnrichWorker"],
+    "queues": ["edge-sonic-scan"],
+    "workflows": ["LibraryImportWorkflow"],
+  },
+  "layers": [
+    { "name": "shared", "dir": "packages/shared", "mayImport": [] },
+    { "name": "backend-runtime", "dir": "packages/backend-runtime", "mayImport": ["shared"] },
+    { "name": "backend-data", "dir": "packages/backend-data", "mayImport": ["shared"] },
+    { "name": "webdav", "dir": "packages/webdav", "mayImport": ["shared"] },
+    { "name": "backend-services", "dir": "packages/backend-services", "mayImport": ["shared", "backend-runtime", "backend-data", "webdav"] },
+    {
+      "name": "background",
+      "dir": "apps/background",
+      "mayImport": ["shared", "backend-runtime", "backend-data", "backend-services", "webdav"],
+    },
+    // The API reaches DAOs only through backend-services (type-only imports of them are allowed).
+    {
+      "name": "api",
+      "dir": "apps/api",
+      "mayImport": ["shared", "backend-runtime", "backend-services", "background"],
+      "typeOnly": ["backend-data"],
+      "http": true,
+    },
+    { "name": "web", "dir": "apps/web", "mayImport": [], "browser": true },
+  ],
+  "quality": {
+    // The repo's current floor (vitest.config.mts), never lowered.
+    "coverage": { "lines": 92, "branches": 78, "functions": 92, "statements": 89 },
+  },
+}
