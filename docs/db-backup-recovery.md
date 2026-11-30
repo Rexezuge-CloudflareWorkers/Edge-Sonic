@@ -120,7 +120,7 @@ Backups do **not** contain the Secrets Store. The two `*-encryption-key` secrets
 From S3:
 
 ```bash
-aws s3 cp "s3://$S3_BUCKET/edge-sonic/production/edge-sonic_prod_<timestamp>.sql.xz.enc" ./backup.sql.xz.enc \
+aws s3 cp "s3://$S3_BUCKET/edge-sonic/production/backup_prod_<timestamp>.sql.xz.enc" ./backup.sql.xz.enc \
   ${S3_ENDPOINT:+--endpoint-url "$S3_ENDPOINT"}
 ```
 
@@ -195,19 +195,19 @@ A backup you have never restored is a hypothesis. Once a month:
 
 ## Troubleshooting
 
-| Symptom                                                     | Cause and fix                                                                                           |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Every job skipped, run green                                | No destination secret is set. Intentional — see [above](#backup-destination-secrets).                   |
-| `check-secrets` fails on `BACKUP_ENCRYPTION_KEY`            | A destination is configured without an encryption key. Set it; the workflow will not upload plaintext.  |
-| `check-secrets` fails on `CLOUDFLARE_API_TOKEN`             | A destination is configured without Cloudflare credentials. The token needs `Account → D1: Edit`.       |
-| `export-d1` refuses with "created by the provisioning step" | The D1 database did not exist. Deploy once, then the next scheduled run backs it up.                    |
-| `Resolve D1 Database` cannot read the database              | The Cloudflare token lacks `D1: Edit`, or the account id is wrong.                                      |
-| S3 upload fails on an empty region                          | Set `S3_REGION`, or leave it unset — the default `auto` is what R2 expects.                             |
-| `Upload Backup Artifact` fails with "no files found"        | The filename shape moved. It must match `edge-sonic_prod_*.sql.xz.enc`; see `scripts/backup/naming.ts`. |
-| Decryption fails with a bad magic                           | `BACKUP_ENCRYPTION_KEY` is not the one used at backup time. It cannot be recovered.                     |
-| WebDAV upload fails with 401                                | `WEBDAV_VENDOR` does not match the host, so rclone negotiates the wrong auth flavour. Try `nextcloud`.  |
+| Symptom                                                     | Cause and fix                                                                                                                    |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Every job skipped, run green                                | No destination secret is set. Intentional — see [above](#backup-destination-secrets).                                            |
+| `check-secrets` fails on `BACKUP_ENCRYPTION_KEY`            | A destination is configured without an encryption key. Set it; the workflow will not upload plaintext.                           |
+| `check-secrets` fails on `CLOUDFLARE_API_TOKEN`             | A destination is configured without Cloudflare credentials. The token needs `Account → D1: Edit`.                                |
+| `export-d1` refuses with "created by the provisioning step" | The D1 database did not exist. Deploy once, then the next scheduled run backs it up.                                             |
+| `Resolve D1 Database` cannot read the database              | The Cloudflare token lacks `D1: Edit`, or the account id is wrong.                                                               |
+| S3 upload fails on an empty region                          | Set `S3_REGION`, or leave it unset — the default `auto` is what R2 expects.                                                      |
+| `Upload Backup Artifact` fails with "no files found"        | The filename shape moved. It must match `backup_prod_*.sql.xz.enc`; the name is the kit's (`@rexezuge/tooling` `backup/naming`). |
+| Decryption fails with a bad magic                           | `BACKUP_ENCRYPTION_KEY` is not the one used at backup time. It cannot be recovered.                                              |
+| WebDAV upload fails with 401                                | `WEBDAV_VENDOR` does not match the host, so rclone negotiates the wrong auth flavour. Try `nextcloud`.                           |
 
 ## Related
 
-- [`scripts/backup/`](../scripts/README.md) — the scripts, and why each one refuses rather than guesses.
+- `rexezuge backup d1` (`@rexezuge/cli`) — the backup steps, and why each one refuses rather than guesses. Files written before the kit workflow took over are named `edge-sonic_prod_*` under the same prefix and are no longer pruned by it.
 - [`docs/agents/runtime/AGENTS.md`](agents/runtime/AGENTS.md) — bindings, secrets, and the subrequest ceiling.

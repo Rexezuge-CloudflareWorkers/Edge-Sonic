@@ -29,7 +29,7 @@ scan summary (`apps/api/AGENTS.md`).
 - `apps/web/vite.config.ts` proxies `/user` and `/rest` to `http://localhost:8787` in
   dev, and its `closeBundle` embeds `dist/index.html` into
   `apps/api/src/generated/spa-shell.ts` as `SPA_HTML`.
-  `scripts/build/verify-spa-shell.ts` runs in `checks` and rejects a missing, stubbed, or
+  `rexezuge spa-shell verify` runs in `checks` and rejects a missing, stubbed, or
   half-refreshed artifact — so a frontend change is not inert until `pnpm run build`.
 - `apps/api/wrangler.template.jsonc` is the **Worker** deployment template. The template
   sets `ENVIRONMENT=production` and deliberately omits `DEV_AUTH_EMAIL`/`DEMO_MODE`; site
@@ -50,7 +50,7 @@ scan summary (`apps/api/AGENTS.md`).
     equal `name` in the Worker template. A typo is a deploy-time failure, not a runtime
     one.
 - **A placeholder in a template must be the exact sentinel, not a readable stand-in.**
-  `scripts/deploy/prepare-wrangler-config.ts` patches a D1 `database_id` only when it equals
+  `rexezuge prepare-wrangler` patches a D1 `database_id` only when it equals
   `DEFAULT_UUID`, a KV `id` and a Secrets Store `store_id` only when they equal
   `DEFAULT_HEX_ID` (32 zeros) — see `scripts/lib/wrangler-config/types.ts`. A friendlier
   placeholder such as `REPLACE_WITH_YOUR_SECRETS_STORE_ID` is skipped **silently**, the
@@ -58,12 +58,12 @@ scan summary (`apps/api/AGENTS.md`).
   10182 rather than at the step that caused it.
 - **Provisioning reports what it created, because a caller has to act on the difference.**
   `provisionWranglerResources()` returns the resources it had to create as `<kind>:<name>`,
-  and `prepare-wrangler-config.ts` publishes them as a step output. The backup workflow needs
+  and `rexezuge prepare-wrangler` publishes them as a step output. The backup workflow needs
   to know whether the D1 database **existed** or was created moments ago: one created now holds
   no user data, and uploading its empty dump nightly is a false sense of safety. Re-reading the
   placeholder id out of `wrangler.jsonc` instead is checking an artefact the same call has
   already rewritten, so the guard could never fire — a check that cannot fail is
-  indistinguishable from the absence of data. `scripts/backup/resolve-d1-target.ts` is where
+  indistinguishable from the absence of data. `rexezuge backup d1 resolve-target` is where
   it is consumed.
 - **The D1 database is backed up daily, and the backup is encrypted by construction.**
   `.github/workflows/backup-d1.yml` exports at 04:15 UTC → xz → AES-256-CBC → S3 and/or
@@ -110,7 +110,7 @@ scan summary (`apps/api/AGENTS.md`).
 ## Required vars (no defaults)
 
 `POLICY_AUD`, `TEAM_DOMAIN` — Cloudflare Access JWT verification
-(`AccessAuthService`). Without them `/user` returns 401; `/rest` is unaffected, because
+(the kit's `accessAuth`). Without them `/user` returns 401; `/rest` is unaffected, because
 it authenticates against the `users` table.
 
 ## Local-only (no default, absent from the production template)
@@ -118,7 +118,7 @@ it authenticates against the `users` table.
 `DEV_AUTH_EMAIL` — bypasses Cloudflare Access locally. `DEMO_MODE` — authenticates as
 `DEMO_USER_EMAIL` (`demo@edge-sonic.invalid`) without verification. That constant is
 reached through `config.getDemoUserEmail()`; it used to be a hardcoded literal in
-`AccessAuthService` **and** a second, different one in `@edge-sonic/shared/constants`, while
+the old `AccessAuthService` **and** a second, different one in `@edge-sonic/shared/constants`, while
 the getter reading the variable had no caller at all — so this line described an answer
 the auth path did not give.
 
@@ -272,10 +272,10 @@ Three keys, never fewer. Merging any two would make one of these true, and each 
 All three live in one store, and `ensureSecretStore()` writes a single resolved id into every
 entry, so rotating one key never has to move another.
 
-**The third one needed no edit to `init-secrets.ts`**, and that is what the name shape buys:
+**The third one needed no edit to `rexezuge init-secrets`**, and that is what the name shape buys:
 a `*-encryption-key` name gets a generated 32-byte AES-GCM key. Adding an entry to
 `secrets_store_secrets[]` used to require _also_ editing a hardcoded list of known names, and
-getting that wrong broke deployment — `init-secrets.ts` threw `Unknown secret`, the rejection
+getting that wrong broke deployment — `init-secrets` threw `Unknown secret`, the rejection
 was swallowed, and the CD step reported success with the failure surfacing two steps later as
 a 10182. **A provisioning script must exit non-zero on failure**: a guard that logs and
 returns 0 is indistinguishable from a guard that passed.
@@ -287,8 +287,8 @@ password, that "the stored value must be the _user_ key's output, so rotating th
 does not log everyone out". That claim was in the comment and untestable. The rule is
 `fakeKv`'s: **a double must model the platform's distinctions, not only its shapes.**
 
-**Who creates what.** `scripts/deploy/prepare-wrangler-config.ts` (`provisionWranglerResources`)
-creates the **store** and patches its id into the config. `scripts/deploy/init-secrets.ts` then
+**Who creates what.** `rexezuge prepare-wrangler`
+creates the **store** and patches its id into the config. `rexezuge init-secrets` then
 reads the patched config and creates each **secret value** in it. Two scripts, one
 pipeline, in that order — a script that claims to do both has silently skipped one.
 

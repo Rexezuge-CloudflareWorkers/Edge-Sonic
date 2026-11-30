@@ -11,12 +11,15 @@ reader: the split is by **who needs the answer**, not by directory.
 
 ### Cross-cutting
 
-| Area                                                           | Guide                                                                                |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Working in this repository: workspace, commands, layers, gates | [`docs/agents/repo/AGENTS.md`](docs/agents/repo/AGENTS.md)                           |
-| Bindings, secrets, configuration, DI, the KV cache             | [`docs/agents/runtime/AGENTS.md`](docs/agents/runtime/AGENTS.md)                     |
-| The suite, the thresholds, the doubles                         | [`docs/agents/testing/AGENTS.md`](docs/agents/testing/AGENTS.md)                     |
-| Deploying and undoing a deployment                             | [`README.md`](README.md), [`docs/db-backup-recovery.md`](docs/db-backup-recovery.md) |
+| Area                                                           | Guide                                                                                                              |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Working in this repository: workspace, commands, layers, gates | [`docs/agents/repo/AGENTS.md`](docs/agents/repo/AGENTS.md)                                                         |
+| Bindings, secrets, configuration, DI, the KV cache             | [`docs/agents/runtime/AGENTS.md`](docs/agents/runtime/AGENTS.md)                                                   |
+| The suite, the thresholds, the doubles                         | [`docs/agents/testing/AGENTS.md`](docs/agents/testing/AGENTS.md)                                                   |
+| Deploying and undoing a deployment                             | [`README.md`](README.md), [`docs/db-backup-recovery.md`](docs/db-backup-recovery.md)                               |
+| Family conventions: commits, branches, god files, `null`       | [SDK `docs/conventions.md`](https://github.com/Rexezuge-CloudflareWorkers/SDK/blob/main/docs/conventions.md)       |
+| The kit's design charter: what the SDK owns and what is open   | [SDK `docs/design-charter.md`](https://github.com/Rexezuge-CloudflareWorkers/SDK/blob/main/docs/design-charter.md) |
+| `/user` endpoints still to move onto contracts                 | [`docs/agents/contracts-todo.md`](docs/agents/contracts-todo.md)                                                   |
 
 ### By audience
 

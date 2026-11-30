@@ -80,14 +80,10 @@ reported 40 files over while exiting 0. A ceiling set above the current maximum 
 nothing: it cannot distinguish a repository getting worse from one that never got better, and
 raising the ceiling is always available.
 
-So `scripts/god-files.baseline.json` records every file's size, and a file may shrink freely,
-may be deleted, and may grow **only up to its own recorded size**. A file with no entry is new
-and is held to 300. Paying down debt can never fail a build, which is what makes the gate safe
-to enforce from day one against 357 files. `pnpm run check:god-files:update` rewrites the
-baseline and is the only write path — there is deliberately no `--force`, for the same reason
-`migrations:lock` has none. The rules are in `scripts/lib/godFiles.ts` and
-`test/scripts/god-files.test.ts` exercises them, because a gate that has only ever been seen
-passing is not a gate.
+The gate is now the kit's `rexezuge god-files`, which reports files past 300 lines (critical past 400) and keeps known
+offenders in `scripts/god-files.allowlist.json` so the report names only what is new. The list shrinks; it does not grow.
+It replaced a per-file size ratchet (`scripts/god-files.baseline.json`), which also stopped an allowlisted file from
+growing; the kit's allowlist does not, so a reviewer holds that line now.
 
 It counts `split('\n').length` and skips `node_modules`, `dist`, `.wrangler`, coverage
 directories, `.git`, `locales/`, `generated/`, `__tests__`/`__mocks__`, `scripts/`,

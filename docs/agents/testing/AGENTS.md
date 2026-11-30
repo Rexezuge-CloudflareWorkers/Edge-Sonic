@@ -162,7 +162,7 @@ Seven more rules, and the first is a limit rather than a rule:
   enriched and does nothing. A test that passes while asserting nothing.
 
 - **A checker that only compares things to each other checks nothing when there is one of
-  them.** `scripts/i18n/validate_locales.ts` compared every locale bundle against `en`, so with
+  them.** `rexezuge locales validate` (formerly `scripts/i18n/validate_locales.ts`) compares every locale bundle against `en`, so with
   `SUPPORTED_LANGUAGES = ['en']` its entire per-tag body was skipped by
   `if (tag === 'en') continue` and it printed `ALL OK` having examined the application not at
   all. It could not see `libraries.scanPausedRequests` being used and absent — the string in

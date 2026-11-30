@@ -210,7 +210,7 @@ Violating any of these reintroduces a fixed defect. The suite asserts each one.
     not resolve at all (`PRAGMA foreign_key_check` failed; D1 enforces foreign keys), and
     it removes the **duplicate `0001_` prefix** — two files from two different projects,
     ordered by a lexicographic tiebreak nobody intended, on a database that could run only
-    one. `lock-check.ts` fails on a duplicate prefix, which is what forced this.
+    one. `rexezuge migrations verify` fails on a duplicate prefix, which is what forced this.
   - **It omits 0006's data migration, and that omission is checked rather than assumed.**
     On a fresh database `songs` is empty; on an existing one 0006 already stamped every row
     it matched. Asserted by seeding the old marker rows _between_ 0005 and 0006 — seeding
