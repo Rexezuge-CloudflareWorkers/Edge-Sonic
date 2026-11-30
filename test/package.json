@@ -12,15 +12,22 @@
     "@edge-sonic/backend-runtime": "workspace:*",
     "@edge-sonic/backend-services": "workspace:*",
     "@edge-sonic/background": "workspace:*",
+    "@edge-sonic/contracts": "workspace:*",
     "@edge-sonic/media-tags": "workspace:*",
     "@edge-sonic/shared": "workspace:*",
     "@edge-sonic/subsonic": "workspace:*",
     "@edge-sonic/webdav": "workspace:*",
+    "@rexezuge/contracts": "catalog:",
     "@rexezuge/d1": "catalog:",
     "@rexezuge/errors": "catalog:",
+    "@rexezuge/http": "catalog:",
     "@rexezuge/runtime": "catalog:",
     "@rexezuge/shared": "catalog:",
-    "vitest": "4.1.11"
+    "@rexezuge/testing": "catalog:",
+    "@rexezuge/web": "catalog:",
+    "hono": "4.13.19",
+    "vitest": "4.1.11",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "7.0.1",

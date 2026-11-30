@@ -18,10 +18,16 @@
   },
   "layers": [
     { "name": "shared", "dir": "packages/shared", "mayImport": [] },
+    // The `/user` endpoints the SPA and the worker share: zod schemas and @rexezuge/contracts only (it must stay importable by the SPA).
+    { "name": "contracts", "dir": "packages/contracts", "mayImport": [] },
     { "name": "backend-runtime", "dir": "packages/backend-runtime", "mayImport": ["shared"] },
     { "name": "backend-data", "dir": "packages/backend-data", "mayImport": ["shared"] },
     { "name": "webdav", "dir": "packages/webdav", "mayImport": ["shared"] },
-    { "name": "backend-services", "dir": "packages/backend-services", "mayImport": ["shared", "backend-runtime", "backend-data", "webdav"] },
+    {
+      "name": "backend-services",
+      "dir": "packages/backend-services",
+      "mayImport": ["shared", "backend-runtime", "backend-data", "webdav"],
+    },
     {
       "name": "background",
       "dir": "apps/background",
@@ -31,11 +37,11 @@
     {
       "name": "api",
       "dir": "apps/api",
-      "mayImport": ["shared", "backend-runtime", "backend-services", "background"],
+      "mayImport": ["shared", "backend-runtime", "backend-services", "background", "contracts"],
       "typeOnly": ["backend-data"],
       "http": true,
     },
-    { "name": "web", "dir": "apps/web", "mayImport": [], "browser": true },
+    { "name": "web", "dir": "apps/web", "mayImport": ["contracts"], "browser": true },
   ],
   "quality": {
     // The repo's current floor (vitest.config.mts), never lowered.
