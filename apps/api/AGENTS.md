@@ -15,8 +15,8 @@ Scope: `apps/api/**`. Parent index: `../../AGENTS.md`.
   `AppConfiguration.validate()` once per isolate on the first request.
 - `src/app/` — what configures the kit: `auth.ts` (Access, with the environment allow-list bypass), `rateLimits.ts`
   (the rule table; `/rest` limiters answer in the requested Subsonic format), `restShapes.ts` (kit rejections on `/rest`
-  become Subsonic envelopes, `/share` plain text), `mediaPaths.ts` (the three media endpoints whose
-  `Cross-Origin-Resource-Policy` is relaxed), `allowanceMessage.ts` (the spent-D1-allowance sentence on `/user`), `shareHeaders.ts` (the share page's `default-src 'none'` CSP and `no-referrer`, applied to the final response because the kit writes its own headers after `next()` and would overwrite a route's).
+  become Subsonic envelopes, JSON when the query says `f=json` and XML otherwise, read from the shape's request context; `/share` plain text), `mediaPaths.ts` (the three media endpoints whose
+  `Cross-Origin-Resource-Policy` is relaxed), `dailyLimit.ts` (the kit's `errors.dailyLimit` detector: `{ resetsAt, message }`, so the kit's 503 carries the spent-D1-allowance sentence), `shareHeaders.ts` (the share page's `default-src 'none'` CSP and `no-referrer`, applied to the final response because the kit writes its own headers after `next()` and would overwrite a route's).
 - `src/user/contractRoutes.ts` — the `/user` endpoints that are `@edge-sonic/contracts` definitions (the current operator
   and user management). The rest are listed in `docs/agents/contracts-todo.md`.
 - `src/endpoints/BaseRoute.ts` — the shared `WorkerEnv` / `UserContext` types and the

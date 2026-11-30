@@ -117,7 +117,7 @@ describe('the headers on a share page', () => {
     // A share id is the whole credential. The page lists attacker-controlled filenames, so it keeps the policy it always had
     // rather than the kit's `default-src 'self'`, which the kit would otherwise write over it.
     //
-    // TODO(sdk): per-path CSP/Referrer-Policy narrowing would replace the local override in `app/shareHeaders.ts`.
+    // TODO(sdk): kit `securityHeaders.paths` is HTML-only and never applies on a sensitive path, so the override in `app/shareHeaders.ts` stays; see the note there.
     const harness: Harness = await createHarness();
     try {
       const response = await harness.fetch(`${ORIGIN}/share/does-not-exist`);

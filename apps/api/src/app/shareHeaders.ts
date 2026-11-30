@@ -10,7 +10,11 @@
  * that wins is outside the app, on the final response, which is why `EdgeSonicWorker.onRequest` calls this on what
  * `app.fetch` returned. It touches `/share` and `/share/*` only; every other path keeps the kit's policy.
  *
- * TODO(sdk): per-path CSP/Referrer-Policy narrowing would replace this.
+ * TODO(sdk): kit 1.22's `securityHeaders.paths` cannot replace this and stays unadopted. Its CSP is applied only to a
+ * `text/html` response and never on a `sensitivePaths` match, and `/share` is both: the 404 here is `text/plain`, the
+ * audio stream is not HTML, and the path must stay sensitive for `Cache-Control: no-store`. Adopting it would drop the CSP
+ * from those responses, which changes the headers. Proposed fix: a rule option such as `contentSecurityPolicy` with
+ * `appliesTo: 'any'` that is allowed on a sensitive path because it only tightens (a stricter CSP is not a weakening).
  */
 const SHARE_CONTENT_SECURITY_POLICY = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
