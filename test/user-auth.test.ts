@@ -1,236 +1,163 @@
 /**
  * The user authentication boundary.
  *
- * `/user/*` is guarded by Cloudflare Access and `/rest/*` by a Subsonic token. Keeping
- * them apart is a security property, so these tests are about which credential is
- * accepted where, and — more importantly — which ones are refused.
+ * `/user/*` is guarded by Cloudflare Access (the kit's `accessAuth`) and `/rest/*` by a Subsonic token. Keeping them
+ * apart is a security property, so these tests are about which credential is accepted where, and, more importantly,
+ * which ones are refused. They run through the real worker with really signed Access tokens (`forgeAccessRequest`),
+ * so the kit's verifier runs end to end.
  *
- * The three rules under test:
+ * The rules under test:
  *
- * 1. **`Cf-Access-Authenticated-User-Email` is never trusted.** Cloudflare documents
- *    it as a *response* header it sets; if it is read back as a *request* header, any
- *    caller can name themselves. The reference project this was scaffolded from had
- *    exactly that bug.
- * 2. **A bypass is gated on an allow-list of environments, not a deny-list.** The
- *    dangerous direction is an unknown `ENVIRONMENT` silently enabling the bypass,
- *    because a deny-list authenticates every unauthenticated request as a fixed user.
- * 3. **An unverified identity inside the trusted binding still does not
- *    authenticate.** The binding is trusted; what it contains is not, until it says so.
+ * 1. **`Cf-Access-Authenticated-User-Email` is never trusted.** Cloudflare documents it as a *response* header it
+ *    sets; if it is read back as a *request* header, any caller can name themselves.
+ * 2. **A bypass is gated on an allow-list of environments, not a deny-list.** The dangerous direction is an unknown
+ *    `ENVIRONMENT` silently enabling it, because a deny-list authenticates every unauthenticated request as one user.
+ * 3. **An unverified identity inside the trusted binding still does not authenticate.**
  */
-import { describe, expect, it } from 'vitest';
-import { AccessAuthService } from '@edge-sonic/backend-services/auth';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { accessJwksFetch, forgeAccessRequest } from '@rexezuge/testing';
 import { DEFAULT_DEMO_USER_EMAIL } from '@edge-sonic/backend-runtime/config';
-import type { AccessBinding, AccessIdentity } from '@edge-sonic/backend-services/auth';
-import { UnauthorizedError } from '@rexezuge/errors';
+import { createHarness, ORIGIN } from './helpers/harness';
+import type { Harness } from './helpers/harness';
 
-const ORIGIN = 'https://edge-sonic.test';
+const TEAM = 'https://example.cloudflareaccess.com';
+const AUD = 'test-audience';
+const PRODUCTION = { ENVIRONMENT: 'production', TEAM_DOMAIN: TEAM, POLICY_AUD: AUD, DEV_AUTH_EMAIL: undefined };
 
-function userRequest(headers: Record<string, string> = {}): Request {
-  return new Request(`${ORIGIN}/user/libraries`, { headers });
+let harness: Harness;
+beforeEach(async () => {
+  harness = await createHarness();
+  vi.stubGlobal('fetch', accessJwksFetch(TEAM));
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  harness.close();
+});
+
+async function me(env: Record<string, unknown>, init: RequestInit = {}): Promise<Response> {
+  return await harness.fetch(`${ORIGIN}/user/me`, env, init);
 }
 
-/**
-The `ACCESS` binding, as the platform provides it.
-
-`getIdentity` resolves **`undefined`** — not `null` — when no Access application is in
-front of the request, and that is the value the tests below lean on. The previous
-version of this helper hung the identity off an `access` property of a cast
-`ExecutionContext`, which no real Hono context has: the branch could never execute, so
-these tests asserted a path the deployed worker never took.
-*/
-function accessBinding(identity: AccessIdentity | undefined, throws = false): AccessBinding {
-  return {
-    getIdentity: async () => {
-      if (throws) throw new Error('binding unavailable');
-      return identity;
-    },
-  };
+async function signedIn(email: string, extra: { emailVerified?: boolean; aud?: string } = {}): Promise<Request> {
+  return await forgeAccessRequest(`${ORIGIN}/user/me`, {
+    email,
+    aud: extra.aud ?? AUD,
+    teamDomain: TEAM,
+    emailVerified: extra.emailVerified,
+  });
 }
 
-const PRODUCTION = { ENVIRONMENT: 'production', TEAM_DOMAIN: 'example.cloudflareaccess.com', POLICY_AUD: 'aud' };
+async function viaToken(env: Record<string, unknown>, request: Request): Promise<Response> {
+  return await me(env, { headers: Object.fromEntries(request.headers) });
+}
 
 describe('the dev bypass', () => {
   it('returns the fixed address in demo mode, without any credential', async () => {
-    // Demo mode is a deliberate, environment-gated "no login at all" switch. It exists
-    // so a public demo can be tried without provisioning, which is exactly why it must
-    // be impossible to turn on in production.
-    const service = new AccessAuthService({ ENVIRONMENT: 'development', DEMO_MODE: 'true' });
-    expect(await service.getAuthenticatedUserEmail(userRequest())).toBe(DEFAULT_DEMO_USER_EMAIL);
+    // Demo mode is a deliberate, environment-gated "no login at all" switch. It exists so a public demo can be tried
+    // without provisioning, which is exactly why it must be impossible to turn on in production.
+    const response = await me({ ENVIRONMENT: 'development', DEMO_MODE: 'true', DEV_AUTH_EMAIL: undefined });
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as { email: string }).email).toBe(DEFAULT_DEMO_USER_EMAIL);
   });
 
   it('lowercases the configured address, because the user API keys on it', async () => {
-    const service = new AccessAuthService({ ENVIRONMENT: 'development', DEV_AUTH_EMAIL: '  Operator@Example.COM  ' });
-    expect(await service.getAuthenticatedUserEmail(userRequest())).toBe('operator@example.com');
-  });
-
-  it('refuses a configured value that is not an address, rather than trusting it', async () => {
-    // A typo in the variable must not become an identity that matches nothing — or,
-    // worse, one that matches a header the caller controls.
-    for (const value of ['not-an-email', 'has space@example.com', '@example.com', 'a@b', '']) {
-      const service = new AccessAuthService({ ENVIRONMENT: 'development', DEV_AUTH_EMAIL: value });
-      await expect(service.getAuthenticatedUserEmail(userRequest())).rejects.toThrow(UnauthorizedError);
-    }
+    const response = await me({ ENVIRONMENT: 'development', DEV_AUTH_EMAIL: '  Operator@Example.COM  ' });
+    expect(((await response.json()) as { email: string }).email).toBe('operator@example.com');
   });
 
   it('is inert in production, and in an environment it does not recognize', async () => {
-    // The allow-list, not a deny-list: `staging`, `Preview`, and a misspelled
-    // `prodcution` all fall on the safe side.
+    // The allow-list, not a deny-list: `staging`, `Preview`, and a misspelled `prodcution` all fall on the safe side.
     for (const environment of ['production', 'Preview', 'staging', 'prodcution', '', undefined]) {
-      const service = new AccessAuthService({ ...PRODUCTION, ENVIRONMENT: environment, DEV_AUTH_EMAIL: 'operator@example.com' });
-      await expect(service.getAuthenticatedUserEmail(userRequest())).rejects.toThrow(UnauthorizedError);
+      const response = await me({ ...PRODUCTION, ENVIRONMENT: environment, DEV_AUTH_EMAIL: 'operator@example.com' });
+      expect(response.status, String(environment)).toBe(401);
     }
   });
 });
 
 describe('the header Access sets is not a credential', () => {
   it('rejects a request carrying only Cf-Access-Authenticated-User-Email', async () => {
-    // This is the invariant. Cloudflare sets that header on the *response* to the
-    // browser; reading it back from the request means any caller can send it and name
-    // themselves, and an operator's user session becomes a single forged header.
-    const service = new AccessAuthService(PRODUCTION);
-    const request = userRequest({ 'cf-access-authenticated-user-email': 'attacker@example.com' });
-    await expect(service.getAuthenticatedUserEmail(request)).rejects.toThrow(UnauthorizedError);
+    // Cloudflare sets that header on the *response* to the browser; reading it back from the request means any caller
+    // can send it and name themselves.
+    const response = await me(PRODUCTION, { headers: { 'cf-access-authenticated-user-email': 'attacker@example.com' } });
+    expect(response.status).toBe(401);
   });
 
   it('rejects it even alongside a forged Cookie', async () => {
-    // A cookie is not consulted either. Only a signed assertion or the binding counts,
-    // and neither of these is one.
-    const service = new AccessAuthService(PRODUCTION);
-    const request = userRequest({
-      'cf-access-authenticated-user-email': 'attacker@example.com',
-      cookie: 'CF_Authorization=anything',
+    const response = await me(PRODUCTION, {
+      headers: { 'cf-access-authenticated-user-email': 'attacker@example.com', cookie: 'CF_Authorization=anything' },
     });
-    await expect(service.getAuthenticatedUserEmail(request)).rejects.toThrow(UnauthorizedError);
+    expect(response.status).toBe(401);
+  });
+});
+
+describe('a signed Access assertion', () => {
+  it('authenticates the operator, lowercased', async () => {
+    const response = await viaToken(PRODUCTION, await signedIn('Ann@Example.com'));
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as { email: string }).email).toBe('ann@example.com');
+  });
+
+  it('is refused when the audience is not this application', async () => {
+    const response = await viaToken(PRODUCTION, await signedIn('ann@example.com', { aud: 'another-application' }));
+    expect(response.status).toBe(401);
+  });
+
+  it('is refused when the identity says its address is unverified', async () => {
+    // A false-negative here is an unauthenticated user API.
+    const response = await viaToken(PRODUCTION, await signedIn('ann@example.com', { emailVerified: false }));
+    expect(response.status).toBe(401);
+  });
+
+  it('is refused when it is garbage, with one message that does not say which part was wrong', async () => {
+    // Telling an unauthenticated caller which part of the token they got right is a free oracle for building a valid one.
+    const response = await me(PRODUCTION, {
+      headers: { 'cf-access-jwt-assertion': 'eyJhbGciOiJSUzI1NiJ9.eyJlbWFpbCI6ImFubkBleGFtcGxlLmNvbSJ9.sig' },
+    });
+    expect(response.status).toBe(401);
+    expect(((await response.json()) as { Exception: { Message: string } }).Exception.Message).toBe(
+      'Cloudflare Access authentication failed.',
+    );
   });
 });
 
 describe('the Access binding', () => {
+  const binding = (identity: unknown, throws = false) => ({
+    getIdentity: async () => {
+      if (throws) throw new Error('binding unavailable');
+      return identity;
+    },
+  });
+
   it('accepts a verified identity, lowercased and trimmed', async () => {
-    const service = new AccessAuthService({ ...PRODUCTION, ACCESS: accessBinding({ email: '  Ann@Example.com ', emailVerified: true }) });
-    const email = await service.getAuthenticatedUserEmail(userRequest());
-    expect(email).toBe('ann@example.com');
+    const response = await me({ ...PRODUCTION, ACCESS: binding({ email: '  Ann@Example.com ', emailVerified: true }) });
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as { email: string }).email).toBe('ann@example.com');
   });
 
-  it('refuses an identity that is explicitly unverified', async () => {
-    // The binding is trusted; what it contains is not, until it says so. A
-    // false-negative here is an unauthenticated user API.
-    const service = new AccessAuthService({ ...PRODUCTION, ACCESS: accessBinding({ email: 'ann@example.com', emailVerified: false }) });
-    await expect(service.getAuthenticatedUserEmail(userRequest())).rejects.toThrow(UnauthorizedError);
+  it('refuses an explicitly unverified identity, in either spelling', async () => {
+    // Cloudflare has used both spellings. Accepting one and not the other is a fail-open that only shows in production.
+    for (const flag of [{ emailVerified: false }, { email_verified: false }]) {
+      const response = await me({ ...PRODUCTION, ACCESS: binding({ email: 'ann@example.com', ...flag }) });
+      expect(response.status, JSON.stringify(flag)).toBe(401);
+    }
   });
 
-  it('refuses the snake_case spelling of unverified too', async () => {
-    // Cloudflare has used both spellings. Accepting one and not the other is a
-    // fail-open that only shows up in production.
-    const service = new AccessAuthService({ ...PRODUCTION, ACCESS: accessBinding({ email: 'ann@example.com', email_verified: false }) });
-    await expect(service.getAuthenticatedUserEmail(userRequest())).rejects.toThrow(UnauthorizedError);
+  it('refuses when the binding throws, answers nothing, or has no address', async () => {
+    for (const access of [binding(undefined, true), binding(undefined), binding({ email: ' '.repeat(3) })]) {
+      expect((await me({ ...PRODUCTION, ACCESS: access })).status).toBe(401);
+    }
   });
 
-  it('refuses when the binding itself throws, rather than falling through to nobody', async () => {
-    const service = new AccessAuthService({ ...PRODUCTION, ACCESS: accessBinding(undefined, true) });
-    await expect(service.getAuthenticatedUserEmail(userRequest())).rejects.toThrow(UnauthorizedError);
-  });
-
-  it('refuses an undefined identity and an identity with no address', async () => {
-    // `undefined` is what the platform resolves when no Access application is in front
-    // of the request. It is the value a real deployment returns most often, so it must
-    // be the value under test rather than a `null` nothing produces.
-    const empty = new AccessAuthService({ ...PRODUCTION, ACCESS: accessBinding(undefined) });
-    await expect(empty.getAuthenticatedUserEmail(userRequest())).rejects.toThrow(UnauthorizedError);
-    const blank = new AccessAuthService({ ...PRODUCTION, ACCESS: accessBinding({ email: ' '.repeat(3) }) });
-    await expect(blank.getAuthenticatedUserEmail(userRequest())).rejects.toThrow(UnauthorizedError);
-  });
-
-  it('refuses when there is no binding at all', async () => {
-    // The common case: a deployment without Access in front of it. The answer is 401,
-    // not an open door, and not an error about configuration — the caller learns only
-    // that they are not authenticated.
-    const service = new AccessAuthService(PRODUCTION);
-    await expect(service.getAuthenticatedUserEmail(userRequest())).rejects.toThrow(/authentication failed/i);
-  });
-
-  it('stays reachable after the JWT path fails soft', async () => {
-    // The chain order is invisible until it is wrong. The JWT path must fail *soft* so
-    // this fallback remains reachable: if it threw, an unconfigured audience or a
-    // signature failure would lock out every deployment that relies on the binding, and
-    // the `describe` block above would be testing a branch nothing can enter.
-    const service = new AccessAuthService({ ...PRODUCTION, ACCESS: accessBinding({ email: 'ann@example.com' }) });
-    const request = userRequest({
-      // eslint-disable-next-line sonarjs/no-hardcoded-secrets -- a deliberately invalid assertion.
-      'cf-access-jwt-assertion': 'eyJhbGciOiJSUzI1NiJ9.eyJlbWFpbCI6ImFubkBleGFtcGxlLmNvbSJ9.not-a-signature',
-    });
-    expect(await service.getAuthenticatedUserEmail(request)).toBe('ann@example.com');
-  });
-
-  it('refuses a bad assertion when the binding reports no identity either', async () => {
-    // The two paths are tried in order, not or-ed. A request that presents an assertion
-    // this server cannot verify, on a deployment whose binding has no identity, is
-    // unauthenticated — the failed assertion must not be treated as a reason to stop
-    // looking, and its absence must not be treated as a reason to answer.
-    const service = new AccessAuthService({ ...PRODUCTION, ACCESS: accessBinding(undefined) });
-    const request = userRequest({
-      // eslint-disable-next-line sonarjs/no-hardcoded-secrets -- a deliberately invalid assertion.
-      'cf-access-jwt-assertion': 'eyJhbGciOiJSUzI1NiJ9.eyJlbWFpbCI6ImFubkBleGFtcGxlLmNvbSJ9.not-a-signature',
-    });
-    await expect(service.getAuthenticatedUserEmail(request)).rejects.toThrow(UnauthorizedError);
+  it('refuses when there is no binding at all, with the single authentication message', async () => {
+    const response = await me(PRODUCTION);
+    expect(response.status).toBe(401);
+    expect(((await response.json()) as { Exception: { Message: string } }).Exception.Message).toMatch(/authentication failed/i);
   });
 });
 
-describe('verifyAccessJwt', () => {
-  it('names a missing token, because that is a configuration problem, not a forgery', async () => {
-    await expect(AccessAuthService.verifyAccessJwt(userRequest(), 'example.cloudflareaccess.com', 'aud')).rejects.toThrow(
-      /No Cloudflare Access JWT/,
-    );
-  });
-
-  it('refuses to verify without a team domain or an audience', async () => {
-    // A structurally valid but unsigned JWT. Not a credential: it is a literal from the
-    // RFC 7519 appendix, and it is here to be *rejected*, which is the whole test.
-    // eslint-disable-next-line sonarjs/no-hardcoded-secrets
-    const token = 'eyJhbGciOiJSUzI1NiJ9.eyJlbWFpbCI6ImFubkBleGFtcGxlLmNvbSJ9.sig';
-    await expect(AccessAuthService.verifyAccessJwt(userRequest({ 'cf-access-jwt-assertion': token }), '', 'aud')).rejects.toThrow(
-      /configuration/i,
-    );
-    await expect(AccessAuthService.verifyAccessJwt(userRequest({ 'cf-access-jwt-assertion': token }), 'example.com', '  ')).rejects.toThrow(
-      /configuration/i,
-    );
-  });
-
-  it('rejects a multi-valued audience instead of failing inside the verifier', async () => {
-    // A comma-joined `POLICY_AUD` otherwise produces "signature verification failed",
-    // which sends an operator hunting for a key problem that does not exist.
-    // A structurally valid but unsigned JWT. Not a credential: it is a literal from the
-    // RFC 7519 appendix, and it is here to be *rejected*, which is the whole test.
-    // eslint-disable-next-line sonarjs/no-hardcoded-secrets
-    const token = 'eyJhbGciOiJSUzI1NiJ9.eyJlbWFpbCI6ImFubkBleGFtcGxlLmNvbSJ9.sig';
-    await expect(
-      AccessAuthService.verifyAccessJwt(userRequest({ 'cf-access-jwt-assertion': token }), 'example.com', 'a,b'),
-    ).rejects.toThrow(/Multiple JWT audiences/);
-  });
-
-  it('collapses every signature failure into one message', async () => {
-    // Telling an unauthenticated caller *which* part of the token they got right — the
-    // issuer, the audience, the expiry — is a free oracle for building a valid one.
-    // eslint-disable-next-line sonarjs/no-hardcoded-secrets -- a deliberately invalid token.
-    const token = 'eyJhbGciOiJSUzI1NiJ9.eyJlbWFpbCI6ImFubkBleGFtcGxlLmNvbSJ9.not-a-signature';
-    await expect(
-      AccessAuthService.verifyAccessJwt(userRequest({ 'cf-access-jwt-assertion': token }), 'example.com', 'aud'),
-    ).rejects.toThrow('Cloudflare Access authentication failed.');
-  });
-
-  it('does not attempt a network fetch when the request has no token', async () => {
-    // The throw happens before `jwksFor`, so a request with no credential costs no
-    // subrequest to the Access CDN — which matters under a request flood.
-    let constructed = 0;
-    const originalFetch = fetch;
-    globalThis.fetch = (async () => {
-      constructed += 1;
-      return new Response('', { status: 500 });
-    }) as typeof fetch;
-    try {
-      await expect(AccessAuthService.verifyAccessJwt(userRequest(), 'example.cloudflareaccess.com', 'aud')).rejects.toThrow();
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
-    expect(constructed).toBe(0);
+describe('the two identity systems stay apart', () => {
+  it('does not accept a Subsonic credential on /user', async () => {
+    const response = await harness.fetch(harness.restUrl('ping').replace('/rest/ping.view', '/user/me'), PRODUCTION);
+    expect(response.status).toBe(401);
   });
 });

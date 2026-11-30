@@ -4,7 +4,7 @@ import type { Harness } from './helpers/harness';
 import { fakeKv } from './helpers/fakeKv';
 import { READER_VERSION } from '@edge-sonic/media-tags';
 import { SPA_HTML } from '../apps/api/src/generated/spa-shell';
-import { getRateLimitBucketCountForTests, resetRateLimitForTests } from '../apps/api/src/middleware/rateLimit';
+import { getRateLimitBucketCountForTests, resetRateLimitForTests } from '@rexezuge/http/testing';
 // Read as text, because the claim under test is that two *files* agree — see the route-parity
 // case below for why rendering the router would only prove the router renders.
 import { readFileSync } from 'node:fs';

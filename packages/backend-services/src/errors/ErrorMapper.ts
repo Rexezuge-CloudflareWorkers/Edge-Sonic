@@ -1,58 +1,21 @@
 /**
- * Turning a thrown value into a response.
+ * Turning a thrown value into a Subsonic error.
  *
- * ### Two error taxonomies, deliberately
+ * `/rest/*` always answers a `<subsonic-response status="failed">` with a numeric `code`: a client that
+ * receives an `Exception` body shows "server error" instead of "wrong password", because Subsonic clients
+ * branch on the envelope, not the status. The `/user/*` surface speaks the family's `{Exception}` envelope and is
+ * mapped by the kit (`createApiApp`'s error boundary), not here.
  *
- * **The two surfaces have different wire shapes, and the reason is who reads them.**
- *
- * - `toSubsonicError` — the `/rest/*` surface. Always a
- *   `<subsonic-response status="failed">` with a numeric `code`, and an HTTP status
- *   derived from that code. The reference project this was scaffolded from emitted
- *   `{Exception:{Type,Message}}` everywhere, and **that is wrong for Subsonic**: a
- *   client that receives a 401 with an `Exception` body shows "server error" instead
- *   of "wrong password", because Subsonic clients branch on the envelope, not the
- *   status. A missing endpoint, a bad parameter, and a wrong password must all arrive
- *   as a well-formed envelope, or the client renders nothing at all.
- * - `toUserResponse` — the `/user/*` JSON surface, for the SPA. `{Exception:{Type,
- *   Message}}` with conventional statuses, because **an SPA does read the status** and
- *   nothing in the argument above applies to it. This is the shape the reference
- *   project used on this surface, and matching it fixes a split-brain: the rate limiter
- *   emitted `Exception` for a 429 while every other user error emitted
- *   `{error:{code,message}}`, so one surface carried two error dialects and its client
- *   had to decode both. The SPA reads the message out of either, so this is a
- *   consistency fix rather than a breaking change.
- *
- * ### What holds for both
- *
- * A 5xx is masked. The cause is logged and the client learns nothing: a D1 error names
- * tables and columns, and a JWT failure that distinguishes "expired" from "bad
- * signature" is a free oracle for building a valid token.
+ * A 5xx is masked: the cause is logged and the client learns nothing, because a D1 error names tables and columns.
  */
 import { ConflictError, DatabaseError, NotFoundError, ServiceError, UnauthorizedError } from '@rexezuge/errors';
 import { isD1DailyLimitError } from '@rexezuge/d1';
 
-import { getBackendStrings } from '@edge-sonic/shared/i18n';
 import { ErrorSanitizationUtil } from '@rexezuge/shared';
 import { createLogger } from '@edge-sonic/backend-runtime/logger';
 
 const logger = createLogger('ErrorMapper');
 import { ErrorCode, isSubsonicError, SubsonicError } from '@edge-sonic/subsonic';
-
-/**
- * HTTP statuses the user API is allowed to return.
- *
- * Everything else collapses to 500, so a service error with a status this set does
- * not carry is masked along with its message.
- */
-const USER_STATUSES = new Set([400, 401, 403, 404, 409, 413, 429, 502, 503]);
-
-/**
- * The user API's error body. Matches the reference project, so the SPA's decoder
- * and this server agree on one shape instead of two.
- */
-interface UserErrorBody {
-  Exception: { Type: string; Message: string };
-}
 
 /**
  * Map any thrown value to a `SubsonicError`.
@@ -93,40 +56,6 @@ function toSubsonicError(error: unknown): SubsonicError {
 }
 
 /**
- * Map any thrown value to the user API's `{Exception:{Type,Message}}` body.
- *
- * A 4xx keeps its message, because "the library does not exist" and "your JSON is
- * broken" are the two answers an operator can act on. A 5xx does not: the cause is
- * logged and the message is the localized generic one.
- */
-function toUserResponse(error: unknown, locale?: string | null): { status: number; body: UserErrorBody } {
-  const strings = getBackendStrings(locale).common;
-
-  // Before the `ServiceError` branch, and deliberately: a spent daily D1 allowance is a 5xx that
-  // is **not** a fault of the deployment's code, it is a plan limit with a known end. Masking it
-  // into "internal error" would leave an operator with a masked message and a database they cannot
-  // read for the next several hours — the one failure this file exists to prevent, and it is the
-  // same shape as `probe` reporting a missing Secrets Store binding as "library unreachable".
-  const spentAllowance = d1AllowanceSentence(error);
-  if (spentAllowance !== null) {
-    return { status: 503, body: { Exception: { Type: 'ServiceUnavailable', Message: spentAllowance } } };
-  }
-
-  if (error instanceof ServiceError) {
-    const status = USER_STATUSES.has(error.status) ? error.status : 500;
-    const masked = status >= 500;
-    const message = masked ? strings.internalError : error.message;
-    if (masked) {
-      logger.error('User API error:', ErrorSanitizationUtil.sanitizeErrorForLogging(error));
-    }
-    return { status, body: { Exception: { Type: error.type, Message: message } } };
-  }
-
-  logger.error('Unhandled user API error:', ErrorSanitizationUtil.sanitizeErrorForLogging(error));
-  return { status: 500, body: { Exception: { Type: 'InternalServerError', Message: strings.internalError } } };
-}
-
-/**
  * The sentence for a spent D1 daily allowance, or `null` for any other fault.
  *
  * Shared by both dialects because both are answering the same operator or listener with the same
@@ -147,5 +76,4 @@ function d1AllowanceSentence(error: unknown): string | null {
   return `This server's D1 account has exceeded its free tier daily row ${limit.kind} limit, so D1 is refusing queries. Queries resume at 00:00 UTC and the scan resumes itself.`;
 }
 
-export { toSubsonicError, toUserResponse, USER_STATUSES, d1AllowanceSentence };
-export type { UserErrorBody };
+export { toSubsonicError, d1AllowanceSentence };

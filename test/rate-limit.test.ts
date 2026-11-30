@@ -16,9 +16,11 @@
  * would give every attacker their own budget. So `clientIp` trusts exactly one header.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// eslint-disable-next-line rexezuge/restricted-import -- this suite drives the kit's limiter and the request scope through a bare Hono app on purpose; it builds no application route
 import { Hono } from 'hono';
 import { createHarness, executionContext, ORIGIN } from './helpers/harness';
-import { clientIp, rateLimit, resetRateLimitForTests, getRateLimitBucketCountForTests } from '../apps/api/src/middleware/rateLimit';
+import { clientIp, rateLimit } from '@rexezuge/http';
+import { resetRateLimitForTests, getRateLimitBucketCountForTests } from '@rexezuge/http/testing';
 import { Tokens } from '../packages/backend-services/src/composition/tokens';
 import { createRequestScope } from '../packages/backend-services/src/composition/requestScope';
 import { getRequestScope, asScopedContext } from '@rexezuge/runtime';
@@ -34,7 +36,7 @@ type TestApp = Hono<TestEnv>;
 
 const ORIGIN_URL = 'https://edge-sonic.test';
 
-const OK = { windowMs: 60_000, max: 2, keyPrefix: 'test', surface: 'user' as const };
+const OK = { windowMs: 60_000, max: 2, keyPrefix: 'test' };
 
 /**
  * A minimal app with the limiter installed, so the whole middleware contract — not
@@ -181,7 +183,7 @@ describe('the bucket', () => {
   it('caps tracked buckets, so a rotating key cannot grow the map without limit', () => {
     // An attacker rotating the key would otherwise pin memory for the isolate's life.
     for (let index = 0; index < 5200; index += 1) {
-      rateLimit({ windowMs: 60_000, max: 1, keyPrefix: `p${index}`, surface: 'user' });
+      rateLimit({ windowMs: 60_000, max: 1, keyPrefix: `p${index}` });
     }
     // The cap runs at request time — `cleanup` is called from the middleware — so drive a few to
     // trigger it. The *sweep* is throttled by time, but the cap is not, and that split is the point.
@@ -254,10 +256,10 @@ describe('the opts guard', () => {
     // A zero or negative `max` would install a bucket that is either unlimited or
     // permanently tripped — and the failure would otherwise show up as "the rate limit
     // does not work" long after the typo.
-    expect(() => rateLimit({ windowMs: 0, max: 1, keyPrefix: 'x', surface: 'user' })).toThrow(/windowMs/);
-    expect(() => rateLimit({ windowMs: 1000, max: 0, keyPrefix: 'x', surface: 'user' })).toThrow(/max/);
-    expect(() => rateLimit({ windowMs: 1000, max: 1.5, keyPrefix: 'x', surface: 'user' })).toThrow(/max/);
-    expect(() => rateLimit({ windowMs: 1000, max: 1, keyPrefix: '  ', surface: 'user' })).toThrow(/keyPrefix/);
+    expect(() => rateLimit({ windowMs: 0, max: 1, keyPrefix: 'x' })).toThrow(/windowMs/);
+    expect(() => rateLimit({ windowMs: 1000, max: 0, keyPrefix: 'x' })).toThrow(/max/);
+    expect(() => rateLimit({ windowMs: 1000, max: 1.5, keyPrefix: 'x' })).toThrow(/max/);
+    expect(() => rateLimit({ windowMs: 1000, max: 1, keyPrefix: '  ' })).toThrow(/keyPrefix/);
   });
 });
 
@@ -311,9 +313,8 @@ describe('the per-request scope', () => {
   });
 
   it('memoizes a token within a scope, so one config serves the whole request', () => {
-    // The reason `AccessAuthService` is a token rather than a `new` at the call site:
-    // resolved from the scope it shares the scope's single `AppConfiguration` instead
-    // of allocating a second one per request.
+    // A token resolved from the scope shares the scope's single `AppConfiguration`
+    // instead of allocating a second one per request.
     const scope = createRequestScope({ DB: {} } as never);
     const first = scope.get(Tokens.AppConfig);
     const second = scope.get(Tokens.AppConfig);
@@ -321,13 +322,6 @@ describe('the per-request scope', () => {
     // And a different scope is a different instance, so one request cannot observe
     // another's memoized state.
     expect(createRequestScope({ DB: {} } as never).get(Tokens.AppConfig)).not.toBe(first);
-  });
-
-  it('resolves AccessAuthService from the scope, like every other service', () => {
-    const scope = createRequestScope({ DB: {} } as never);
-    const service = scope.get(Tokens.AccessAuthService);
-    expect(scope.get(Tokens.AccessAuthService)).toBe(service);
-    expect(typeof service.getAuthenticatedUserEmail).toBe('function');
   });
 
   it('binds every declared token, so a typo cannot become a runtime TypeError', () => {

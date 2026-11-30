@@ -24,7 +24,6 @@ import type { Token } from '@rexezuge/runtime';
 import type { AppConfiguration } from '@edge-sonic/backend-runtime/config';
 import type { KvCache } from '@edge-sonic/backend-runtime/kv';
 import type { LibraryScope } from '@edge-sonic/backend-data/dao';
-import type { AccessAuthService } from '../auth/AccessAuthService';
 import type { SubsonicAuthService } from '../auth/SubsonicAuthService';
 import type { UserService } from '../auth/UserService';
 import type { LibraryService } from '../library/LibraryService';
@@ -140,7 +139,6 @@ const Tokens = {
    * from the scope rather than constructed at the call site, so it is reachable
    * from a test that wants a stub and shares the scope's one `AppConfiguration`.
    */
-  AccessAuthService: Symbol('AccessAuthService') as Token<AccessAuthService>,
   LibraryService: Symbol('LibraryService') as Token<LibraryService>,
   /**
    * The sharing capability: create/update/delete/list, plus the two public reads.

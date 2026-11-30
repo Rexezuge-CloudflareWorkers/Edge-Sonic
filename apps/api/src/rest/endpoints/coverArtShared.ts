@@ -11,10 +11,13 @@
 import { embeddedAlbumArt, TreeService } from '@edge-sonic/backend-services/index';
 import type { ResolvedArt } from '@edge-sonic/backend-services/index';
 import type { LibraryRow, SongRow } from '@edge-sonic/backend-data/dao';
+import { createLogger } from '@edge-sonic/backend-runtime/logger';
 import type { RestContext } from '../context';
 import { compareAlbumTracks } from '../albumIdentity';
 import type { PassthroughResponse } from './media';
 import { passthrough } from './media';
+
+const logger = createLogger('coverArt');
 
 const IMAGE_CONTENT_TYPES: Record<string, string> = {
   jpg: 'image/jpeg',
@@ -165,7 +168,7 @@ async function coverForSongs(
           // Fallback preserved: a failed sidecar probe must not fail the artwork
           // request when embedded art may still answer. Logged so a 500/timeout
           // does not read as "no folder art" with no trace.
-          console.debug(`[coverArt] sidecar probe failed for "${dirPath}":`, error);
+          logger.debug('[coverArt] sidecar probe failed', dirPath, error);
           return null;
         });
   return await coverForTarget(library, { dirPath, songs }, folder, context);

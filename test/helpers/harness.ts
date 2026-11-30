@@ -364,8 +364,28 @@ export async function createHarness(tree?: Record<string, DavEntry[]>, kv: FakeK
   const restUrl = (endpoint: string, extra: Record<string, string> = {}): string =>
     `${ORIGIN}/rest/${endpoint}.view?${new URLSearchParams({ u: USERNAME, t: EXPECTED_TOKEN, s: SALT, v: '1.16.1', c: 'edge-sonic-test', f: 'json', ...extra })}`;
 
+  /**
+   * A browser's own request to `/user`: the SPA is same-origin, so every mutation carries this origin and, when it has a
+   * body, `application/json`. The kit's origin and content-type guards refuse a mutation without them, and a test that
+   * wants to see the refusal passes `Origin` (or a conflicting `Content-Type`) itself, which this does not override.
+   */
+  const asBrowser = (url: string, init: RequestInit): RequestInit => {
+    const method = (init.method ?? 'GET').toUpperCase();
+    if (!new URL(url).pathname.startsWith('/user/') || method === 'GET' || method === 'HEAD') return init;
+    const headers = new Headers(init.headers);
+    if (!headers.has('origin') && !headers.has('referer')) headers.set('Origin', ORIGIN);
+    if (init.body !== undefined && init.body !== null) {
+      if (!headers.has('content-type')) headers.set('Content-Type', 'application/json');
+    } else if (!headers.has('content-length')) {
+      // What a browser sends for a body-less mutation. The kit's guard treats a request with neither framing header as
+      // having an unknown body, not an empty one.
+      headers.set('Content-Length', '0');
+    }
+    return { ...init, headers };
+  };
+
   const doFetch = async (url: string, overrides: Record<string, unknown> = {}, init: RequestInit = {}): Promise<Response> =>
-    await worker.fetch(new Request(url, init), env(overrides) as never, executionContext);
+    await worker.fetch(new Request(url, asBrowser(url, init)), env(overrides) as never, executionContext);
 
   return {
     worker,

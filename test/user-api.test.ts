@@ -19,7 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHarness, ORIGIN, USER_TEST_KEY, WEBDAV_TEST_KEY } from './helpers/harness';
 import type { Harness } from './helpers/harness';
 import { decryptData } from '@edge-sonic/backend-data/crypto';
-import { resetRateLimitForTests } from '../apps/api/src/middleware/rateLimit';
+import { resetRateLimitForTests } from '@rexezuge/http/testing';
 
 let harness: Harness;
 

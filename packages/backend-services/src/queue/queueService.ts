@@ -6,7 +6,10 @@
  * paths. A throwing `send` is a logged skip for the same reason — a scan that
  * cannot enqueue still advances on its next poll or alarm.
  */
+import { createLogger } from '@edge-sonic/backend-runtime/logger';
 import type { QueueMessage } from './queueMessages';
+
+const logger = createLogger('QueueService');
 
 interface QueueSender {
   send(message: unknown): Promise<void>;
@@ -34,7 +37,7 @@ class QueueService {
       await this.scanQueue.send(message);
       return true;
     } catch (error) {
-      console.warn('[QueueService] scan enqueue failed; the alarm/poll paths remain the truth:', error);
+      logger.warn('scan enqueue failed; the alarm/poll paths remain the truth', error);
       return false;
     }
   }

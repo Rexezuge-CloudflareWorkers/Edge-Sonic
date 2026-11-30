@@ -85,6 +85,7 @@ const SUBPATH_EXPORTS: ReadonlyArray<readonly [RegExp, string]> = [
  */
 const PACKAGE_ROOTS: Readonly<Record<string, string>> = {
   background: 'apps/background/src',
+  contracts: 'packages/contracts/src',
   'backend-data': 'packages/backend-data/src',
   'backend-runtime': 'packages/backend-runtime/src',
   'backend-services': 'packages/backend-services/src',

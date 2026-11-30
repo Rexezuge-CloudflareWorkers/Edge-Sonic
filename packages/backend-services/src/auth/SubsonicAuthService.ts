@@ -29,6 +29,9 @@ import { DatabaseError } from '@rexezuge/errors';
 import { decryptData, timingSafeEqualStrings } from '@edge-sonic/backend-data/crypto';
 import type { UserRow } from '@edge-sonic/backend-data/dao';
 import { ErrorCode, md5Hex, SubsonicError } from '@edge-sonic/subsonic';
+import { createLogger } from '@edge-sonic/backend-runtime/logger';
+
+const logger = createLogger('SubsonicAuth');
 
 interface AuthThrottle {
   countRecentFailures(identity: string, oldestBucket: number, currentBucket: number): Promise<number>;
@@ -129,7 +132,7 @@ class SubsonicAuthService {
       // A failed clear is a hygiene problem, not an authentication one: the
       // window expires on its own. Failing here would reject a valid login
       // because of a bookkeeping write. Logged so lockout-counter faults surface.
-      console.debug('[SubsonicAuth] clearFailures failed:', error);
+      logger.debug('clearFailures failed', error);
     }
     return user;
   }
@@ -141,14 +144,14 @@ class SubsonicAuthService {
       // Swallowed deliberately. A counter that fails to increment must not turn a
       // 401 into a 500, and must not tell the caller the counter is broken.
       // Logged so a broken throttle is observable server-side.
-      console.debug('[SubsonicAuth] recordFailure failed:', error);
+      logger.debug('recordFailure failed', error);
     }
     try {
       await this.deps.throttle.pruneOldBuckets(identity, oldestBucket);
     } catch (error) {
       // Best-effort: `countRecentFailures` bounds its own range, so an unpruned
       // bucket is harmless. Logged for the same reason as above.
-      console.debug('[SubsonicAuth] pruneOldBuckets failed:', error);
+      logger.debug('pruneOldBuckets failed', error);
     }
   }
 

@@ -43,8 +43,11 @@ import { BadRequestError } from '@rexezuge/errors';
 import { Tokens } from '@edge-sonic/backend-services/composition';
 import { IMPORT_PHASES, assertScansIdle, isImportInFlight, parseReport } from '@edge-sonic/backend-services/import';
 import type { ImportPhase, RemoteSubsonicClient } from '@edge-sonic/backend-services/import';
+import { createLogger } from '@edge-sonic/backend-runtime/logger';
 import { BaseRoute } from '../endpoints/BaseRoute';
 import type { UserContext } from '../endpoints/BaseRoute';
+
+const logger = createLogger('import');
 
 /**
  * The most remote playlist ids one import may carry.
@@ -142,8 +145,7 @@ async function listRemotePlaylistIds(client: RemoteSubsonicClient): Promise<stri
   try {
     return (await client.getPlaylists()).map((playlist) => playlist.id).slice(0, MAX_PLAYLIST_IDS);
   } catch (error) {
-    console.error('[import] could not list the remote playlists; the playlist phase will report nothing');
-    console.error(error);
+    logger.error('[import] could not list the remote playlists; the playlist phase will report nothing', error);
     return [];
   }
 }

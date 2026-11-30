@@ -29,7 +29,6 @@ import {
 } from '@edge-sonic/backend-data/dao';
 import type { D1Queryable } from '@rexezuge/d1';
 import type { LibraryRow } from '@edge-sonic/backend-data/dao';
-import { AccessAuthService } from '../auth/AccessAuthService';
 import { SubsonicAuthService } from '../auth/SubsonicAuthService';
 import { UserService } from '../auth/UserService';
 import { LibraryService } from '../library/LibraryService';
@@ -364,7 +363,6 @@ function createRequestScope(
   // Cloudflare Access, for `/user/*`. Shares the scope's `config` rather than
   // re-deriving one per request, and reads the platform-provisioned `ACCESS`
   // binding off `env` — the one place that binding is visible at Layer 3.
-  scope.bindValue(Tokens.AccessAuthService, new AccessAuthService(env, config));
 
   // The import feature's wiring, with its reasoning beside the code it is about. See `bindImport.ts`.
   bindImport(scope, config, subrequests);

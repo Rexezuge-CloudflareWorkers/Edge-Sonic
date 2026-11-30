@@ -1,14 +1,7 @@
 /**
- * The middleware barrel.
+ * The middleware barrel. What the kit's `createApiApp` does not own is the request scope.
  *
- * The worker imports everything from here rather than reaching into individual
- * modules, so the set of installed middleware is one list instead of one per import
- * line. It was previously exported but imported by nobody, which meant it could drift
- * from what the worker actually wired without anything noticing.
+ * Authentication, the security headers, the rate limits and the hardening guards are the kit's; the rules that
+ * configure them are in `../app`.
  */
 export { scopeMiddleware } from './scopeMiddleware';
-export { userAuthentication } from './userAuth';
-export { rateLimit, resetRateLimitForTests, clientIp, getRateLimitBucketCountForTests } from './rateLimit';
-export { RATE_LIMIT_DEFS, registerRestRateLimits, registerUserRateLimits, registerShareRateLimits } from './rateLimitConfig';
-export type { RateLimitDef, LimitSurface } from './rateLimitConfig';
-export { securityHeaders, SECURITY_HEADERS, isSensitiveJsonPath } from './securityHeaders';

@@ -28,7 +28,7 @@ import { encryptData } from '@edge-sonic/backend-data/crypto';
 import { AppConfiguration } from '@edge-sonic/backend-runtime/config';
 import { createKvCache } from '@edge-sonic/backend-runtime/kv';
 import { createLogger } from '@edge-sonic/backend-runtime/logger';
-import { AccessAuthService } from '@edge-sonic/backend-services/auth';
+import { SubsonicAuthService } from '@edge-sonic/backend-services/auth';
 import { createRequestScope } from '@edge-sonic/backend-services/composition';
 import { toSubsonicError } from '@edge-sonic/backend-services/errors';
 import { MAX_CONSECUTIVE_FAILURES } from '@edge-sonic/backend-services/index';
@@ -57,7 +57,7 @@ describe('the shared alias table', () => {
       'backend-runtime/config': AppConfiguration,
       'backend-runtime/kv': createKvCache,
       'backend-runtime/logger': createLogger,
-      'backend-services/auth': AccessAuthService,
+      'backend-services/auth': SubsonicAuthService,
       'backend-services/composition': createRequestScope,
       'backend-services/errors': toSubsonicError,
       'backend-services/index': MAX_CONSECUTIVE_FAILURES,

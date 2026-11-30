@@ -29,11 +29,11 @@ import { TreeService } from '@edge-sonic/backend-services/index';
 import type { SongRow } from '@edge-sonic/backend-data/dao';
 import type { ShareView } from '@edge-sonic/backend-services/share';
 import { BaseRoute } from '../endpoints/BaseRoute';
-import type { UserContext } from '../endpoints/BaseRoute';
+import type { UserContext, WorkerEnv } from '../endpoints/BaseRoute';
 import { guessContentType } from '../rest/mappers';
 import { passthrough } from '../rest/endpoints/media';
 
-type App = Hono<{ Bindings: Cloudflare.Env; Variables: { AuthenticatedUserEmailAddress: string } }>;
+type App = Hono<WorkerEnv>;
 
 /**
 The one response every failure on this surface gets.
