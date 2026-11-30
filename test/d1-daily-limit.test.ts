@@ -34,6 +34,7 @@
  * and the diagnosis (on both dialects).
  */
 import { describe, expect, it } from 'vitest';
+import { createHarness, ORIGIN } from './helpers/harness';
 import { DatabaseError } from '@rexezuge/errors';
 import { isD1DailyLimitError, isD1ErrorRetryable, nextMidnightUtc } from '@rexezuge/d1';
 
@@ -485,5 +486,55 @@ describe('the budget is derived from the platform number, not typed beside it', 
     // `0` libraries reaching this function is a caller bug, and the answer that keeps the scan
     // moving is the one that does not divide by zero.
     expect(dailyRowWriteShare(0)).toBe(SCAN_DAILY_ROW_WRITE_BUDGET);
+  });
+});
+
+describe('the 503 the kit answers for a spent allowance', () => {
+  // A D1 binding that refuses every statement the way the platform does once the allowance is spent.
+  const spentDb = (): unknown => {
+    const refuse = (): never => {
+      throw new Error(WRITE_LIMIT_MESSAGE);
+    };
+    const statement: Record<string, unknown> = { first: refuse, all: refuse, run: refuse, raw: refuse };
+    statement.bind = (): unknown => statement;
+    return { prepare: (): unknown => statement, batch: refuse, exec: refuse };
+  };
+  const SENTENCE = 'Queries resume at 00:00 UTC and the scan resumes itself.';
+
+  it('is a 503 with Retry-After and the operator sentence on /user, from the kit detector alone', async () => {
+    const harness = await createHarness();
+    try {
+      const response = await harness.fetch(`${ORIGIN}/user/users`, { DB: spentDb() });
+      expect(response.status).toBe(503);
+      expect(Number(response.headers.get('retry-after'))).toBeGreaterThan(0);
+      const body = (await response.json()) as { Exception: { Type: string; Message: string } };
+      expect(body.Exception.Type).toBe('ServiceUnavailable');
+      expect(body.Exception.Message).toContain(SENTENCE);
+      expect(body.Exception.Message).toContain('free tier daily row write');
+      // Never the table or column text the platform error carried.
+      expect(JSON.stringify(body)).not.toContain('Upgrade to a paid plan');
+    } finally {
+      harness.close();
+    }
+  });
+
+  it('keeps a masked 500 for every other D1 fault', async () => {
+    const harness = await createHarness();
+    try {
+      const broken = {
+        prepare: (): unknown => {
+          throw new Error('no such table: users');
+        },
+        batch: (): never => {
+          throw new Error('no such table: users');
+        },
+      };
+      const response = await harness.fetch(`${ORIGIN}/user/users`, { DB: broken });
+      expect(response.status).toBe(500);
+      expect(response.headers.get('retry-after')).toBeNull();
+      expect(JSON.stringify(await response.json())).not.toContain('no such table');
+    } finally {
+      harness.close();
+    }
   });
 });

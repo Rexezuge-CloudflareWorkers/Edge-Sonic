@@ -66,7 +66,9 @@ and the route has one branch.
 `/share` is also a **sensitive path**: `Cache-Control: no-store` (a cached page hands the
 capability to whoever shares the cache), `Referrer-Policy: no-referrer` (the id must not
 travel to the next site), and `default-src 'none'` CSP (the SPA's policy allows inline
-script, and this page lists attacker-controlled filenames). Asserted in
+script, and this page lists attacker-controlled filenames). The kit writes its own CSP and
+referrer policy after `next()`, which would overwrite a route's, so `app/shareHeaders.ts` sets both on the final
+response of every `/share` path (kit 1.22's `securityHeaders.paths` was tried and cannot replace it: its CSP is HTML-only and skips a sensitive path, and the 404 is `text/plain`; the `TODO(sdk)` there says what the kit would need). Asserted in
 `test/security-headers.test.ts`.
 
 ## The wire

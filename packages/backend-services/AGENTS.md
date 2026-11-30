@@ -19,15 +19,11 @@ metered DAOs, the KV/logger/config layers).
   because `t` is derived from the current password** — there is no session row and
   nothing to revoke. (A `token_epoch` column once suggested otherwise; it was bumped
   here, compared by nothing, and is gone as of `migrations/0010_drop_token_epoch.sql`.)
-- `auth/AccessAuthService` authenticates `/user/*` behind Cloudflare Access. The bypass
-  chain is `DEMO_MODE` → `DEV_AUTH_EMAIL` → JWT → the **`ACCESS` binding**, and the first
-  two are gated on an **environment allow-list**. A deny-list would enable the bypass for
-  `staging`, `Preview`, and a misspelled `prodcution`.
-
-  It is a token (`Tokens.AccessAuthService`), resolved from the request scope like every
-  other service. It was previously a `new` at the call site, which is the one construction
-  in the app outside the composition root — and it re-derived an `AppConfiguration` per
-  request. The constructor now takes the scope's config, so the whole request shares one.
+- `/user/*` is authenticated by the kit's `accessAuth` (mounted in `apps/api/src/app/auth.ts`), not by a service here. The
+  bypass chain is `DEMO_MODE` → `DEV_AUTH_EMAIL` → JWT → the **`ACCESS` binding**, and the first
+  two are gated on an **environment allow-list** (`AppConfiguration.isBypassAllowed`). A deny-list would enable the bypass
+  for `staging`, `Preview`, and a misspelled `prodcution`. The sections below that name `AccessAuthService` describe the
+  deleted local verifier; its rules are now the kit's and are asserted in `test/user-auth.test.ts`.
 
   ### The binding is `env.ACCESS`, not `ctx.access`
 
@@ -574,12 +570,12 @@ convenience**:
   reporting it as 40 sends a user with valid credentials to re-enter their password. A
   5xx is masked completely: the cause is logged, and a D1 error names tables and columns.
   A `429` keeps its status so a client backs off — still in the envelope on `/rest`, so the
-  dialect does not split. It is **built** by `apps/api/src/middleware/rateLimit.ts` through
-  `BaseRoute.toErrorBody(…, 429)` and reaches here as a status the mapper passes through, so
+  dialect does not split. It is **built** by the `/rest` limiters in `apps/api/src/app/rateLimits.ts` and reaches here as a status the mapper passes through, so
   a route never decides one itself: `ConflictError` → 409 and `BadRequestError` → 400 carry
   their own status.
-- `toUserResponse` → `{Exception:{Type,Message}}` with the status the SPA reads. A 4xx
-  keeps its message; a 5xx is masked to the generic one.
+- The `/user` surface is mapped by the kit's `mapError` → `{Exception:{Type,Message}}` with the status the SPA reads. A 4xx
+  keeps its message; a 5xx is masked to the kit's generic one (English, no longer localized). A spent D1 allowance keeps the
+  operator sentence through the `errors.dailyLimit` detector in `apps/api/src/app/dailyLimit.ts` (the kit exposes its `message` on the 503).
 
 **The reference project's argument against `Exception` applies to `/rest` only.** A
 Subsonic client branches on the envelope, so a 401 with an unrecognized body renders as

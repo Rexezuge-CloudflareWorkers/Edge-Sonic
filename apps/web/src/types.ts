@@ -6,16 +6,12 @@
  * own wire vocabulary.
  */
 
+import type { CurrentUserResponse } from '@edge-sonic/contracts';
+
 /**
- * The operator, as the Access-gated user API sees them.
- *
- * `preferredLanguage` is local-only for now: the user API does not persist it
- * yet, so `useSpaLanguage` keeps it in component state and `localStorage`.
+ * The operator, as the Access-gated user API sees them (`GET /user/me`).
  */
-interface CurrentUser {
-  readonly email: string;
-  readonly preferredLanguage?: string | null;
-}
+type CurrentUser = CurrentUserResponse;
 
 interface Notice {
   readonly kind: 'success' | 'error';

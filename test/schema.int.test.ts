@@ -12,6 +12,7 @@
  * through a full suite for exactly this reason: its D1 double lowercased both sides in
  * JavaScript, so the predicate was wrong in SQL and the answers were right.
  */
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { encryptData, generateAesGcmKey } from '@edge-sonic/backend-data/crypto';
 import {
@@ -67,8 +68,7 @@ import { albumIdOf, deriveShortSongId, isShortSongId, specFromKey } from '@edge-
 // restated: a copy here would pass against itself, and the assertion it exists for is that
 // the row fetch's SQL order and this order agree.
 import { compareAlbumTracks } from '../apps/api/src/rest/albumIdentity';
-import { migrationDigests, migrationFiles, migrationFindingsOfKind, migrationSql, migrationSqlOf } from './helpers/migrations';
-import { checkMigrations } from '../scripts/migrations/lock-check';
+import { migrationFiles, migrationProblems, migrationSql, migrationSqlOf } from './helpers/migrations';
 
 /**
  * The squashed baseline. Everything at or before it is exempt from the lock's
@@ -1005,91 +1005,23 @@ describe('schema', () => {
  */
 describe('the migration lock', () => {
   it('reports no drift between the directory and the lock', () => {
-    // `unlocked` and `edited` are the two halves of the defect above. A new
-    // migration with no entry is a migration nobody has applied; a changed digest is
-    // bytes that moved while the database kept the schema it had.
-    expect(migrationFindingsOfKind('unlocked', 'edited')).toEqual([]);
+    // The kit's own check, the one `rexezuge migrations verify` runs in CI: an unlocked file is a
+    // migration nobody has applied, an edited digest is bytes that moved while the database kept
+    // the schema it had, and a lock in the legacy map format or one naming a missing baseline is
+    // reported here too. The kit tests that the check can fail; this asserts the repo passes it.
+    expect(migrationProblems()).toEqual([]);
   });
 
-  it('reads a lock the tool understands, and every file has a `sha256:` digest', () => {
-    // Asserted separately from the drift check so a failure names which direction
-    // broke: an unreadable lock otherwise surfaces as "no migrations recorded".
-    const digests = migrationDigests();
-    expect(digests.length).toBeGreaterThan(0);
-    for (const { name, digest } of digests) {
-      expect(digest, `${name} was not hashed as sha256:<hex>`).toMatch(/^sha256:[0-9a-f]{64}$/);
+  it('records every migration file on disk in the lock', () => {
+    const lock = JSON.parse(readFileSync(new URL('../migrations/migrations.lock.json', import.meta.url), 'utf8')) as {
+      baseline?: string;
+      migrations: Array<{ name: string; sha256: string }>;
+    };
+    expect(lock.migrations.map((entry) => entry.name)).toEqual(migrationFiles());
+    for (const entry of lock.migrations) {
+      expect(entry.sha256, `${entry.name} was not hashed as sha256 hex`).toMatch(/^[0-9a-f]{64}$/);
     }
-    // `baseline` must name a file that is actually on disk. Derived from the files on
-    // disk rather than trusted from the lock, so a stale or forged `baseline` cannot
-    // widen the set of migrations exempt from the `edited` and `orphan` checks.
-    expect(migrationFindingsOfKind('malformed', 'baseline', 'absent')).toEqual([]);
-  });
-
-  it('detects an edit to a shipped migration rather than trusting the absence of one', () => {
-    // The guard is worthless if it cannot fail, and a test that only asserts "no drift"
-    // is exactly the shape that would pass forever with the check removed.
-    //
-    // The baseline is deliberately exempt from `edited` — a squash rewrites its own
-    // file, which is the entire reason the exemption exists. So what this exercises is
-    // the case a squash leaves behind: a migration *strictly after* the baseline whose
-    // digest no longer matches. That is what a real edit would be.
-    const squashed = migrationDigests().find((file) => file.name === BASELINE);
-    expect(squashed, 'the baseline migration is missing from the directory').toBeDefined();
-    const baselineDigest = squashed?.digest as string;
-
-    const locked = 'sha256:2222222222222222222222222222222222222222222222222222222222222222';
-    const onDisk = 'sha256:3333333333333333333333333333333333333333333333333333333333333333';
-    const findings = checkMigrations(
-      [
-        { name: BASELINE, digest: baselineDigest },
-        { name: '0009_future.sql', digest: onDisk },
-      ],
-      {
-        version: 1,
-        baseline: BASELINE,
-        migrations: { [BASELINE]: baselineDigest, '0009_future.sql': locked },
-      },
-    ).findings;
-
-    const edited = findings.filter((finding) => finding.kind === 'edited');
-    expect(edited).toHaveLength(1);
-    expect(edited[0]?.subject).toBe('0009_future.sql');
-    // Both digests in the message: which file moved, and what it was locked as.
-    expect(edited[0]?.detail).toContain(locked);
-    expect(edited[0]?.detail).toContain(onDisk);
-
-    // And the paired negative, without which the assertion above would also pass
-    // against a check that reports every file as edited.
-    const unchanged = checkMigrations(
-      [
-        { name: BASELINE, digest: baselineDigest },
-        { name: '0009_future.sql', digest: locked },
-      ],
-      {
-        version: 1,
-        baseline: BASELINE,
-        migrations: { [BASELINE]: baselineDigest, '0009_future.sql': locked },
-      },
-    ).findings;
-    expect(unchanged.filter((finding) => finding.kind === 'edited')).toEqual([]);
-  });
-
-  it('refuses a second migration claiming the same 4-digit prefix', () => {
-    // The reason the squash happened. D1 orders migrations by the REST of the
-    // filename, so two files numbered `0001_` land in an order decided by a
-    // lexicographic tiebreak nobody intended, and a database that ran one of them can
-    // never run the other. `0001_edge_sonic_init.sql` and `0001_router_init.sql` were
-    // exactly that, from two different projects.
-    const files = [
-      { name: '0001_edge_sonic_init.sql', digest: 'sha256:aaaa' },
-      { name: '0001_router_init.sql', digest: 'sha256:bbbb' },
-    ];
-    const findings = checkMigrations(files, null).findings;
-    const duplicates = findings.filter((finding) => finding.kind === 'duplicate-prefix');
-    expect(duplicates).toHaveLength(1);
-    expect(duplicates[0]?.subject).toBe('0001');
-    expect(duplicates[0]?.detail).toContain('0001_edge_sonic_init.sql');
-    expect(duplicates[0]?.detail).toContain('0001_router_init.sql');
+    expect(lock.baseline).toBe(BASELINE);
   });
 
   it('ships every column the DAOs name, because a migration is a promise about the schema', () => {

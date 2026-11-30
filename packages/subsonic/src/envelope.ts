@@ -84,18 +84,28 @@ function successResponse(payload: ElementNode | null, options: EnvelopeOptions):
 }
 
 /**
+ * The body of a `failed` envelope, without the response around it.
+ *
+ * Exported for the one caller that does not own the response: the kit's `errors.shapes` hook, which shapes
+ * the body of a rejection the kit answers itself (a 405, a 413, a 429) and keeps the status and headers.
+ */
+function errorEnvelopeBody(error: SubsonicError, options: EnvelopeOptions): string {
+  const root: ElementNode = {
+    name: 'subsonic-response',
+    attrs: rootAttributes('failed'),
+    children: [el('error', { code: error.code, message: error.message })],
+  };
+  return render(root, options);
+}
+
+/**
  * Build a failure response from a protocol error.
  *
  * @param throttled Set when the request was rejected by the auth throttle, so
  *   the status can be 429 while the body stays a valid `failed` envelope.
  */
 function errorResponse(error: SubsonicError, options: EnvelopeOptions, throttled = false): Response {
-  const root: ElementNode = {
-    name: 'subsonic-response',
-    attrs: rootAttributes('failed'),
-    children: [el('error', { code: error.code, message: error.message })],
-  };
-  return new Response(render(root, options), {
+  return new Response(errorEnvelopeBody(error, options), {
     status: httpStatusForErrorCode(throttled),
     headers: {
       'Content-Type': CONTENT_TYPES[options.format],
@@ -118,7 +128,7 @@ function notFound(what: string): SubsonicError {
   return new SubsonicError(ErrorCode.NotFound, `The requested data was not found: ${what}`);
 }
 
-export { successResponse, errorResponse, resolveFormat, missingParameter, notFound, CONTENT_TYPES };
+export { successResponse, errorResponse, errorEnvelopeBody, resolveFormat, missingParameter, notFound, CONTENT_TYPES };
 export type { EnvelopeOptions };
 
 export { XML_NAMESPACE, type ResponseFormat } from './constants';

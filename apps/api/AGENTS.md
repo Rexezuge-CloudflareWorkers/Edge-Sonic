@@ -8,16 +8,20 @@ Scope: `apps/api/**`. Parent index: `../../AGENTS.md`.
   `doStubs` pattern Cloudflare's Durable Objects docs describe (that is a documentation
   pattern, not a file in this repository); `hasScanBinding` gates the DO path with a
   direct-service fallback when no binding is configured.
-- `src/workers/EdgeSonicWorker.ts` — Hono routes, no file routing, in this order:
-  `securityHeaders` → `onError` → `/health` + SPA shell → `/user/` redirect →
-  `scopeMiddleware` →
-  `OPTIONS *` preflight → `/rest/*` limits → `/share/*` limits + routes →
-  `/user/*` (Access) → `/user/*` limits → `/user/*` routes → `/rest/*` (Subsonic). Runs
-  `AppConfiguration.validate()` once per isolate on the first request. The limit registrars
-  sit on different sides of auth on purpose; see below.
+- `src/workers/EdgeSonicWorker.ts` — `createApiApp` (the kit's app kernel) plus the queue and cron entrypoints. The kit
+  owns the order: request id and logger → security headers → hardening (methods, body ceiling, content type, origin) →
+  `key: 'ip'` limits → hooks (`/rest` limits, request scope, preflight, `/user/` redirect) → Access on `/user/*` →
+  identity limits → routes (health, the SPA shell, `/share/*`, `/user/*`, `/rest/*`). Runs
+  `AppConfiguration.validate()` once per isolate on the first request.
+- `src/app/` — what configures the kit: `auth.ts` (Access, with the environment allow-list bypass), `rateLimits.ts`
+  (the rule table; `/rest` limiters answer in the requested Subsonic format), `restShapes.ts` (kit rejections on `/rest`
+  become Subsonic envelopes, JSON when the query says `f=json` and XML otherwise, read from the shape's request context; `/share` plain text), `mediaPaths.ts` (the three media endpoints whose
+  `Cross-Origin-Resource-Policy` is relaxed), `dailyLimit.ts` (the kit's `errors.dailyLimit` detector: `{ resetsAt, message }`, so the kit's 503 carries the spent-D1-allowance sentence), `shareHeaders.ts` (the share page's `default-src 'none'` CSP and `no-referrer`, applied to the final response because the kit writes its own headers after `next()` and would overwrite a route's).
+- `src/user/contractRoutes.ts` — the `/user` endpoints that are `@edge-sonic/contracts` definitions (the current operator
+  and user management). The rest are listed in `docs/agents/contracts-todo.md`.
 - `src/endpoints/BaseRoute.ts` — the shared `WorkerEnv` / `UserContext` types and the
   static helpers every route uses: `getScope`, `readJson`, `requireString`,
-  `toErrorType`, `toErrorBody`, `jsonError`, `toErrorResponse`.
+  `toErrorType`, `toErrorBody`, `jsonError`.
 - `src/rest/dispatch.ts` — the `/rest` dispatcher: version check, authentication, the
   `RestContext`, and the endpoint table.
 - `src/rest/endpoints/` — one module per protocol area. `index.ts` holds the table and
@@ -34,8 +38,7 @@ Scope: `apps/api/**`. Parent index: `../../AGENTS.md`.
   library list's projection over `libraries`, `scan_state` and `songs`.
   `src/user/indexDropRoutes.ts` — the Danger Zone's three routes.
   `src/user/importRoutes.ts` — the import surface.
-- `src/middleware/` — `scopeMiddleware`, `userAuth`, `rateLimit`, `rateLimitConfig`,
-  `securityHeaders`. `index.ts` is the barrel the worker imports from, so the installed
+- `src/middleware/` — `scopeMiddleware` (authentication, headers and limits are the kit's). `index.ts` is the barrel the worker imports from, so the installed
   set is one list rather than one import line per middleware.
 - `src/share/routes.ts` — the **public** surface: `/share/:id` (a minimal server-rendered
   landing page that counts the visit) and `/share/:id/stream` (Range passthrough, no visit).
@@ -67,7 +70,7 @@ on that surface to key on. See _The user rate limits come after auth_ below.
 ## `onError` speaks both dialects
 
 `/rest` answers with the Subsonic envelope, because a client parsing that surface has no
-way to interpret anything else. Everything else answers through `toUserResponse`,
+way to interpret anything else. Everything else answers through the kit's error boundary,
 which keeps a 4xx and its message and masks a 5xx. The blanket 500 this replaced meant a
 missing field, a duplicate slug, and a grant for a library that does not exist were all
 "InternalServerError" — an answer an operator cannot act on and a support ticket that
@@ -84,12 +87,12 @@ so the same shape is correct here.
 
 One surface has one dialect, enforced. A 429 from the rate limiter used to hand-build
 `Exception` while every other user error emitted `{error:{code,message}}`, so a client
-needed two decoders. Both now route through `toUserResponse` / `BaseRoute.toErrorBody`,
+needed two decoders. Both now route through the kit's mapper / `BaseRoute.toErrorBody`,
 and a test asserts the body has exactly one key.
 
 `BaseRoute` lives in `src/endpoints/BaseRoute.ts` and owns `WorkerEnv`, `UserContext`,
 and the shared statics. It used to sit in `user/routes.ts` (previously `admin/routes.ts`) and be imported backwards by
-`rest/dispatch.ts` and `middleware/userAuth.ts`; a route module owning the type that
+`rest/dispatch.ts` and the auth middleware; a route module owning the type that
 `/rest`, `/user`, and the auth middleware all share is what let three of those files
 re-declare their own copy, and two of the copies had already drifted.
 
@@ -220,7 +223,7 @@ silently reclassifies it and a new `/rest` limit starts being keyed on the user 
 
 ## One trusted client address
 
-`clientIp` in `middleware/rateLimit.ts` trusts `CF-Connecting-IP` and nothing else, and
+`clientIp` (the kit's, from `@rexezuge/http`) trusts `CF-Connecting-IP` and nothing else, and
 takes a header reader rather than a Hono context so `rest/dispatch.ts` shares it. The
 previous `/rest` chain also accepted `x-real-ip`, which is client-controlled: rotating it
 per attempt keeps the D1-backed **fail-closed** credential throttle from ever incrementing,
@@ -236,8 +239,8 @@ was never applied to anything: `/user/me` and `/user/users` shipped with no
 `Cache-Control`. Nothing else in the app would have said so, because the Subsonic envelope
 sets its own `no-store` and the tests that existed all passed. `/share/` joined it because a
 share id **is** the credential: a cached page hands the capability to whoever shares the
-cache. The share route also overrides `Referrer-Policy` to `no-referrer` and its CSP to
-`default-src 'none'`, since the page lists attacker-controlled filenames. Asserted in
+cache. The worker also sets `Referrer-Policy: no-referrer` and the CSP
+`default-src 'none'` on every `/share` response (`app/shareHeaders.ts`, after the kit's headers), since the page lists attacker-controlled filenames. Asserted in
 `test/security-headers.test.ts`.
 
 ## The list shapes, and the one element that is not a record

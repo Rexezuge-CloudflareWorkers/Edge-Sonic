@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { t } from 'i18next';
+import { t } from '../i18n';
 import { HardDrive, Plus, RefreshCw } from 'lucide-react';
 import { Button, Card, CardHeader, CardTitle, EmptyState, LoadingSpinner } from '@rexezuge/web';
 import { LibraryForm } from '../components/library/LibraryForm';

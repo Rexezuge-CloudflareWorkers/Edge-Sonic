@@ -10,16 +10,24 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppHeader } from './components/layout/AppHeader';
-import { NoticeBar, useNotice } from '@rexezuge/web';
+import { NoticeBar, useCurrentUser, useNotice, useSpaLanguage } from '@rexezuge/web';
+import { LocalizedCurrentUserGate } from '@rexezuge/web/i18n';
 import { SpaViewRouter } from './components/layout/SpaViewRouter';
-import { useCurrentUser } from './hooks/useCurrentUser';
-import { useSpaLanguage } from './hooks/useSpaLanguage';
+import { client } from './lib/api';
+import { spaI18n } from './i18n';
+import type { CurrentUser } from './types';
 import { clearSignInAttempt } from './lib/signInLoop';
 
 function SpaApp() {
   const { t } = useTranslation();
   const { notice, showNotice } = useNotice();
-  const { user, setUser, authorized } = useCurrentUser();
+  const me = useCurrentUser<CurrentUser>(client);
+  const { user } = me;
+  const status = me.error?.status;
+  // Only a 401 or 403 means "not signed in". Any other failure (a 503, a dropped connection) is "we could not
+  // find out", which the kit's gate renders as a retry rather than sending a signed-in operator to Access.
+  const couldNotFindOut = me.error !== null && status !== 401 && status !== 403;
+  const authorized = me.loading ? null : user !== null;
 
   // Cleared once a session exists, so a later expiry is an ordinary signed-out visit
   // rather than a page claiming the Access configuration is broken. In an effect rather
@@ -32,7 +40,14 @@ function SpaApp() {
   // Return value intentionally unused: with a single locale there is no
   // selector to wire, but the slice still owns detection precedence and the
   // `<html lang>` sync — the shape a second locale plugs into, not a rewrite.
-  useSpaLanguage({ user, showNotice, setUser });
+  useSpaLanguage({
+    supported: spaI18n.supported,
+    storageKey: spaI18n.storageKey,
+    fallbackLanguage: spaI18n.fallback,
+    runtime: spaI18n,
+  });
+
+  if (couldNotFindOut) return <LocalizedCurrentUserGate state={me}>{() => null}</LocalizedCurrentUserGate>;
 
   return (
     <div className="min-h-screen bg-[var(--color-surface-base)] text-[var(--color-text-primary)]">

@@ -86,8 +86,8 @@ at build time, and `verify:spa-shell` refuses a stale one.
 ]
 ```
 
-The 32-zero `store_id` is a **placeholder**: `scripts/deploy/prepare-wrangler-config.ts` creates
-the store and patches the real id in, then `scripts/deploy/init-secrets.ts` writes all three
+The 32-zero `store_id` is a **placeholder**: `rexezuge prepare-wrangler` creates
+the store and patches the real id in, then `rexezuge init-secrets` writes all three
 32-byte key values. Use that exact sentinel — the patcher matches it by string equality, and any
 other placeholder is skipped without a word and fails at deploy time as Cloudflare error 10182. Each value is AES-256-GCM under its own key: user passwords under one, WebDAV
 credentials under the second, and an imported server's credentials under the third.

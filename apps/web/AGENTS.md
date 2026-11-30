@@ -24,10 +24,9 @@ Access — it has no Subsonic credential and could not use one.
   than sitting at the root of `components/`.
 - `src/components/settings/DangerZoneCard.tsx` — the two index-drop rows and their
   confirmations. **Not** on the libraries page; see the section below.
-- `src/components/modals/` — `ModalShell` (the portal and the click-outside) +
-  `TypeToConfirmModal` (the second gate). Ported from the reference project; `ModalHeader`,
-  `ModalBody`, `ModalRow`, `ModalEmpty` and `WIDE_MODAL_CLASS` were **deliberately not**
-  ported, because every one is an export with no caller here.
+- `TypeToConfirmModal` (the second gate) is the kit's, from `@rexezuge/web`; there is no local `modals/` directory. The cost figures go
+  in its `cost` slot, which renders above the confirmation input, and the labels (`cancelLabel`, `copyLabel`, `promptLabel`) are
+  passed already translated.
 - `src/views/SettingsView.tsx` — `/settings`, the Danger Zone's page. Owns the two reads
   and the drop handlers; the decisions are in `lib/indexDrop.ts`.
 - `src/views/LandingView.tsx` — what a signed-out visitor sees at `/`.
@@ -150,7 +149,7 @@ pins it against being widened into something that shadows `/user/me`.
 
 **`pnpm run build`.** The Worker serves `SPA_HTML` from the _last local build_, and both
 `dist/` and `apps/api/src/generated/` are gitignored, so a source change here is inert
-until `vite build` runs again. `scripts/build/verify-spa-shell.ts` rejects a missing,
+until `vite build` runs again. `rexezuge spa-shell verify` rejects a missing,
 stubbed, or mismatched artifact, and it runs in `pnpm run checks`.
 
 It is **also** a CI job now — `spa-shell` in

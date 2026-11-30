@@ -29,7 +29,10 @@ import { MemoryRouter } from 'react-router-dom';
 import { LibrariesView } from '../apps/web/src/views/LibrariesView';
 import { AppHeader } from '../apps/web/src/components/layout/AppHeader';
 import { SCAN_POLL_INTERVAL_MS } from '../apps/web/src/lib/constants';
-import '../apps/web/src/i18n';
+import { spaI18n } from '../apps/web/src/i18n';
+
+// The initial language's bundle is loaded asynchronously by the kit; render only once it is in.
+await spaI18n.ready;
 
 interface LibraryWire {
   id: string;

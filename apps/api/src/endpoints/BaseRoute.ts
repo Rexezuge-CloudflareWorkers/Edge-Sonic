@@ -23,11 +23,10 @@
  */
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { Context } from 'hono';
+import type { FamilyEnv } from '@rexezuge/http/hono';
 import { BadRequestError } from '@rexezuge/errors';
 import { createRequestScope } from '@edge-sonic/backend-services/composition';
 import { asScopedContext, tryGetRequestScope } from '@rexezuge/runtime';
-import { toUserResponse } from '@edge-sonic/backend-services/errors';
-import type { UserErrorBody } from '@edge-sonic/backend-services/errors';
 
 /**
  * The Worker's environment shape.
@@ -41,7 +40,7 @@ import type { UserErrorBody } from '@edge-sonic/backend-services/errors';
  * thing every middleware, limiter, and route must spell identically, and a project-local
  * alias is how it drifted into two spellings last time.
  */
-type WorkerEnv = { Bindings: Cloudflare.Env; Variables: { AuthenticatedUserEmailAddress: string } };
+type WorkerEnv = FamilyEnv<Cloudflare.Env>;
 
 /**
  * The canonical handler context. `/user/*`, `/rest/*`, and every middleware share
@@ -49,6 +48,13 @@ type WorkerEnv = { Bindings: Cloudflare.Env; Variables: { AuthenticatedUserEmail
  * variable are declared.
  */
 type UserContext = Context<WorkerEnv>;
+
+/**
+The family's error body, for the handful of validation answers a route returns directly.
+*/
+interface UserErrorBody {
+  Exception: { Type: string; Message: string };
+}
 
 /**
 User JSON body cap. Small by design — no user call carries media.
@@ -181,14 +187,6 @@ abstract class BaseRoute {
   public static jsonError(c: C, message: string, status = 400): Response {
     return c.json(this.toErrorBody(status, message), status as ContentfulStatusCode);
   }
-
-  /**
-   * The error path for the user API, which does read HTTP statuses.
-   */
-  public static toErrorResponse(c: C, error: unknown): Response {
-    const mapped = toUserResponse(error, c.req.header('accept-language'));
-    return c.json(mapped.body, mapped.status as ContentfulStatusCode);
-  }
 }
 
 type C = UserContext;
@@ -196,4 +194,4 @@ type C = UserContext;
 export { BaseRoute, MAX_JSON_BODY_BYTES };
 export type { UserContext, WorkerEnv };
 
-export { type UserErrorBody } from '@edge-sonic/backend-services/errors';
+export type { UserErrorBody };

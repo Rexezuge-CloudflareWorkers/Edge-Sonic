@@ -1,6 +1,5 @@
 import { Tokens } from '@edge-sonic/backend-services/composition';
-import { UUIDUtil } from '@rexezuge/shared';
-import { BadRequestError, ConflictError, NotFoundError } from '@rexezuge/errors';
+import { BadRequestError } from '@rexezuge/errors';
 import { BaseRoute } from '../endpoints/BaseRoute';
 import type { UserContext } from '../endpoints/BaseRoute';
 import { listLibrarySummaries } from './librarySummary';
@@ -204,101 +203,6 @@ async function stepEnrich(c: UserContext): Promise<Response> {
   return c.json(await scope.get(Tokens.EnrichDriver).advance(library));
 }
 
-async function listUsers(c: UserContext): Promise<Response> {
-  const scope = BaseRoute.getScope(c);
-  const users = await (await scope.get(Tokens.UserDAO)()).list();
-  // Granted libraries are resolved per user. These are few enough that the N+1 is
-  // cheaper than a join, and the user list is not a hot path.
-  const grants = new Map<string, string[]>();
-  for (const user of users) {
-    grants.set(user.id, await (await scope.get(Tokens.UserDAO)()).listLibraryIds(user.id));
-  }
-  return c.json({
-    users: users.map((user) => ({
-      id: user.id,
-      username: user.username,
-      email: user.email,
-      isAdmin: user.is_admin === 1,
-      isEnabled: user.is_enabled === 1,
-      libraryIds: grants.get(user.id) ?? [],
-      createdAt: user.created_at,
-    })),
-  });
-}
-
-/**
- * Create a Subsonic user.
- *
- * This is the only place a Subsonic password is set, and it is written encrypted
- * under the *user* key — never the WebDAV key, so the frequently-read key cannot
- * mint a streaming session.
- */
-async function createUser(c: UserContext): Promise<Response> {
-  const { malformed, oversized, body } = await BaseRoute.readJson<Record<string, unknown>>(c);
-  if (malformed) return BaseRoute.jsonError(c, 'Request body is not valid JSON.', 400);
-  if (oversized) return BaseRoute.jsonError(c, 'Request body is too large.', 413);
-
-  const scope = BaseRoute.getScope(c);
-  // The service owns the password's encryption, so this route holds no key and no cipher. It
-  // used to reach `backend-data/crypto` through `await import(...)`, which the layer gate could
-  // not see — `no-restricted-imports` reads `ImportDeclaration` nodes, not `ImportExpression`.
-  // See `auth/UserService.ts`.
-  const created = await scope.get(Tokens.UserService).create({
-    username: BaseRoute.requireString(body, 'username', 64),
-    password: BaseRoute.requireString(body, 'password', 256),
-    email: BaseRoute.optionalString(body, 'email', 256),
-    isAdmin: body.isAdmin === true,
-  });
-  return c.json({ id: created.id, username: created.username }, 201);
-}
-
-async function setUserEnabled(c: UserContext): Promise<Response> {
-  const id = requireParam(c, 'id');
-  const enabled = c.req.query('enabled') === 'true';
-  const scope = BaseRoute.getScope(c);
-  await (await scope.get(Tokens.UserDAO)()).setEnabled(id, enabled);
-  return c.json({ ok: true });
-}
-
-async function deleteUser(c: UserContext): Promise<Response> {
-  const id = requireParam(c, 'id');
-  const scope = BaseRoute.getScope(c);
-  await (await scope.get(Tokens.UserDAO)()).delete(id);
-  return c.json({ ok: true });
-}
-
-async function setUserLibraries(c: UserContext): Promise<Response> {
-  const id = requireParam(c, 'id');
-  const { malformed, body } = await BaseRoute.readJson<Record<string, unknown>>(c);
-  if (malformed) return BaseRoute.jsonError(c, 'Request body is not valid JSON.', 400);
-  const raw = body.libraryIds;
-  if (!Array.isArray(raw) || raw.some((entry) => typeof entry !== 'string')) {
-    throw new BadRequestError('Field "libraryIds" must be an array of strings.');
-  }
-  const scope = BaseRoute.getScope(c);
-  const config = scope.get(Tokens.AppConfig);
-  if (raw.length > config.getMaxLibraries()) {
-    throw new ConflictError(`A user may be granted at most ${config.getMaxLibraries()} libraries.`);
-  }
-
-  // Every id is checked before any write. Without this the insert fails on a foreign
-  // key, which surfaces as a 500 — an answer that says the *server* is broken when the
-  // request was simply wrong, and one that names neither the user nor the library.
-  const libraries = await scope.get(Tokens.LibraryService).listAll();
-  const known = new Set(libraries.map((library) => library.id));
-  const unknown = (raw as string[]).filter((libraryId) => !known.has(libraryId));
-  if (unknown.length > 0) {
-    throw new NotFoundError(`Unknown librar${unknown.length === 1 ? 'y' : 'ies'}: ${unknown.join(', ')}`);
-  }
-
-  await (await scope.get(Tokens.UserDAO)()).setLibraryGrants(id, raw as string[]);
-  return c.json({ ok: true });
-}
-
-async function whoami(c: UserContext): Promise<Response> {
-  return c.json({ email: c.get('AuthenticatedUserEmailAddress'), workerId: UUIDUtil.getRandomUUID() });
-}
-
 /**
  * Register the user API.
  *
@@ -306,7 +210,7 @@ async function whoami(c: UserContext): Promise<Response> {
  * is an operator action. The `/user` path matches the reference project; the
  * authorization model does not change with it.
  *
- * `app.use('/user/*', userAuthentication)` must already have run — the order is
+ * `accessAuth` on `/user/*` must already have run (the kit mounts it before `routes`) — the order is
  * set in the worker constructor, and every route here reads `c.get('AuthenticatedUserEmailAddress')`,
  * so a route registered before that middleware would see an undefined identity
  * rather than fail loudly.
@@ -317,8 +221,6 @@ function registerUserRoutes(app: {
   patch: (path: string, handler: (c: UserContext) => Promise<Response>) => unknown;
   delete: (path: string, handler: (c: UserContext) => Promise<Response>) => unknown;
 }): void {
-  app.get('/user/me', whoami);
-
   app.get('/user/libraries', listLibraries);
   app.post('/user/libraries', createLibrary);
   app.patch('/user/libraries/:id', updateLibrary);
@@ -339,12 +241,6 @@ function registerUserRoutes(app: {
    * from silently capturing it.
    */
   registerIndexDropRoutes(app);
-
-  app.get('/user/users', listUsers);
-  app.post('/user/users', createUser);
-  app.patch('/user/users/:id/enabled', setUserEnabled);
-  app.patch('/user/users/:id/libraries', setUserLibraries);
-  app.delete('/user/users/:id', deleteUser);
 
   // Registered **after** the library and user routes, and the order matters: `/user/import/:id`
   // would otherwise shadow `/user/import/sources` if it were registered first, and a route table

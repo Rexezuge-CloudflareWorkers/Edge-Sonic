@@ -33,7 +33,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { SettingsView } from '../apps/web/src/views/SettingsView';
-import '../apps/web/src/i18n';
+import { spaI18n } from '../apps/web/src/i18n';
+
+// The initial language's bundle is loaded asynchronously by the kit; render only once it is in.
+await spaI18n.ready;
 
 interface LibraryWire {
   id: string;

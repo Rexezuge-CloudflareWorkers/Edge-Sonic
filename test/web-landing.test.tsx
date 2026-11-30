@@ -29,7 +29,10 @@ import { SpaViewRouter } from '../apps/web/src/components/layout/SpaViewRouter';
 import { LandingView } from '../apps/web/src/views/LandingView';
 import { AppHeader } from '../apps/web/src/components/layout/AppHeader';
 import { SIGN_IN_ATTEMPT_KEY } from '../apps/web/src/lib/signInLoop';
-import '../apps/web/src/i18n';
+import { spaI18n } from '../apps/web/src/i18n';
+
+// The initial language's bundle is loaded asynchronously by the kit; render only once it is in.
+await spaI18n.ready;
 
 /**
  * A signed-in render mounts `LibrariesView`, whose load effect calls `/user/libraries`

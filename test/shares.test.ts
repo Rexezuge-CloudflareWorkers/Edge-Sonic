@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ALBUM_DIR, LIBRARY_ID, ORIGIN, subsonicId } from './helpers/harness';
 import type { Harness } from './helpers/harness';
 import { createHarness, createShare, entriesOf, HOLOCENE, originTree, payload, sharesOf, SKINNY_LOVE } from './helpers/shares';
-import { resetRateLimitForTests } from '../apps/api/src/middleware/rateLimit';
+import { resetRateLimitForTests } from '@rexezuge/http/testing';
 
 let harness: Harness;
 

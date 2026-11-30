@@ -28,7 +28,7 @@ import {
   SKINNY_LOVE,
   TRACK,
 } from './helpers/shares';
-import { resetRateLimitForTests } from '../apps/api/src/middleware/rateLimit';
+import { resetRateLimitForTests } from '@rexezuge/http/testing';
 
 let harness: Harness;
 let originalFetch: typeof fetch;

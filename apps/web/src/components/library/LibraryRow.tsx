@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { t } from 'i18next';
+import { t } from '../../i18n';
 import { Pencil, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { LibraryForm } from './LibraryForm';
 import { probeLibrary, startLibraryEnrich, startLibraryScan, stepLibraryEnrich, stepLibraryScan } from '../../services/libraryService';

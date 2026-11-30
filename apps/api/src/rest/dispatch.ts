@@ -22,7 +22,7 @@ import { toSubsonicError } from '@edge-sonic/backend-services/errors';
 import { Tokens } from '@edge-sonic/backend-services/composition';
 import { BaseRoute } from '../endpoints/BaseRoute';
 import type { UserContext } from '../endpoints/BaseRoute';
-import { clientIp } from '../middleware/rateLimit';
+import { clientIp } from '@rexezuge/http';
 import type { RestContext } from './context';
 import { albumIdentity, identityPerLibrary } from './albumIdentity';
 import { maxOffsetFor } from './paging';
@@ -53,7 +53,7 @@ counter would never increment. The sibling file in the same layer documents exac
 why a non-`CF-Connecting-IP` header must not be trusted for this purpose.
 */
 function clientIpOf(request: Request): string {
-  return clientIp((name) => request.headers.get(name) ?? undefined);
+  return clientIp((name: string) => request.headers.get(name) ?? undefined);
 }
 
 /**

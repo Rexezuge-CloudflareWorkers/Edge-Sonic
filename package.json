@@ -3,11 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "postinstall": "node scripts/build/ensure-spa-shell-stub.ts && pnpm run typegen",
+    "postinstall": "rexezuge spa-shell ensure && pnpm run typegen",
     "build": "pnpm -r build",
     "checks": "pnpm run checks:fast && pnpm run test:coverage",
     "checks:fast": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run check:god-files && pnpm run validate:migrations && pnpm run validate:locales && pnpm run verify:spa-shell",
-    "prettier": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r typecheck && pnpm run typecheck:scripts && pnpm run typecheck:functions",
     "typecheck:scripts": "tsc -p scripts/tsconfig.json --noEmit",
@@ -15,13 +14,14 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "lint": "NODE_OPTIONS=--max-old-space-size=8192 eslint --fix --quiet .",
-    "check:god-files": "tsx scripts/check-god-files.ts",
-    "check:god-files:update": "tsx scripts/check-god-files.ts --update",
-    "validate:locales": "tsx scripts/i18n/validate_locales.ts",
-    "validate:migrations": "tsx scripts/migrations/verify-migrations.ts",
-    "migrations:lock": "tsx scripts/migrations/verify-migrations.ts --write",
-    "verify:spa-shell": "tsx scripts/build/verify-spa-shell.ts",
-    "typegen": "wrangler types --config ./apps/api/wrangler.template.jsonc --env-interface CloudflareEnv"
+    "check:god-files": "rexezuge god-files",
+    "validate:locales": "rexezuge locales validate --base en --call-sites apps/web/src",
+    "validate:migrations": "rexezuge migrations verify",
+    "migrations:lock": "rexezuge migrations lock",
+    "verify:spa-shell": "rexezuge spa-shell verify",
+    "typegen": "wrangler types --config ./apps/api/wrangler.template.jsonc --env-interface CloudflareEnv",
+    "lint:check": "eslint --quiet .",
+    "format": "prettier --write ."
   },
   "devDependencies": {
     "@edge-sonic/backend-data": "workspace:*",
@@ -31,12 +31,15 @@
     "@edge-sonic/shared": "workspace:*",
     "@edge-sonic/subsonic": "workspace:*",
     "@edge-sonic/webdav": "workspace:*",
+    "@rexezuge/cli": "catalog:",
+    "@rexezuge/testing": "catalog:",
     "@testing-library/jest-dom": "7.0.1",
     "@testing-library/react": "16.3.3",
     "@types/node": "26.6.11",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitest/coverage-v8": "4.1.11",
+    "chanfana": "3.4.0",
     "eslint": "10.15.0",
     "eslint-config-prettier": "10.1.8",
     "eslint-plugin-prettier": "5.5.7",
@@ -59,10 +62,12 @@
     "typescript-eslint": "8.73.0",
     "vite": "8.4.0",
     "vitest": "4.1.11",
-    "wrangler": "4.168.0"
+    "wrangler": "4.168.0",
+    "zod": "4.6.7"
   },
   "packageManager": "pnpm@11.2.2",
   "dependencies": {
-    "@rexezuge/tooling": "1.9.4"
-  }
+    "@rexezuge/tooling": "catalog:"
+  },
+  "prettier": "@rexezuge/tooling/prettier"
 }

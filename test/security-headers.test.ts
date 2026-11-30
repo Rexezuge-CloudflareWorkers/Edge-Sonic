@@ -3,7 +3,7 @@
  *
  * ### The predicate is the thing worth testing
  *
- * `isSensitiveJsonPath` was inherited from the reference project as
+ * `isSensitivePath` descends from a predicate inherited from the reference project as
  * `startsWith('/user/')` — that project's private surface. This worker registers no
  * `/user/` route, so the predicate could never return `true` and the `Cache-Control:
  * no-store` branch below it was **unreachable**: `/user/me` and `/user/users`
@@ -14,59 +14,32 @@
  * `/rest` envelope sets its own `no-store`, so the tests that existed all passed.
  */
 import { describe, expect, it } from 'vitest';
+import { SECURITY_HEADERS } from '@rexezuge/http';
 import { createHarness } from './helpers/harness';
 import type { Harness } from './helpers/harness';
 import { ORIGIN } from './helpers/harness';
-import { SECURITY_HEADERS, isSensitiveJsonPath } from '../apps/api/src/middleware/securityHeaders';
-import {
-  RATE_LIMIT_DEFS,
-  registerRestRateLimits,
-  registerShareRateLimits,
-  registerUserRateLimits,
-} from '../apps/api/src/middleware/rateLimitConfig';
+import { isMediaPath, isSensitivePath } from '../apps/api/src/app/mediaPaths';
+import { RATE_LIMITS, REST_LIMITS } from '../apps/api/src/app/rateLimits';
 
-describe('isSensitiveJsonPath', () => {
+describe('isSensitivePath', () => {
   it('names a path this router actually serves', () => {
-    // Every prefix here is registered in `EdgeSonicWorker`. A prefix with no route is
-    // the bug this file exists to prevent.
-    expect(isSensitiveJsonPath('/user/users')).toBe(true);
-    expect(isSensitiveJsonPath('/user/me')).toBe(true);
-    expect(isSensitiveJsonPath('/rest/stream.view')).toBe(true);
-    // A share id `is` the credential, so a cached page hands the capability to whoever shares
-    // the cache. This is the prefix the predicate gained with the feature, and the assertion
-    // that would notice it being dropped.
-    expect(isSensitiveJsonPath('/share/3f2a7c1e-0000-4000-8000-000000000000')).toBe(true);
+    // Every prefix here is registered in `EdgeSonicWorker`. A prefix with no route is the bug this file exists to prevent.
+    expect(isSensitivePath('/rest/getSong.view')).toBe(true);
+    expect(isSensitivePath('/rest')).toBe(true);
   });
 
-  it('leaves the public surfaces cacheable', () => {
-    // `/health` is probed by a monitor and the SPA shell is a static document; a
-    // `no-store` on either would be a cost with no privacy benefit.
-    expect(isSensitiveJsonPath('/health')).toBe(false);
-    expect(isSensitiveJsonPath('/')).toBe(false);
-    expect(isSensitiveJsonPath('/libraries')).toBe(false);
+  it('leaves media to its origin, because the kit refuses a path that is both relaxed and no-store', () => {
+    for (const path of ['/rest/stream.view', '/rest/stream', '/rest/download.view', '/rest/getCoverArt.view', '/rest/getCoverArt.do']) {
+      expect(isMediaPath(path), path).toBe(true);
+      expect(isSensitivePath(path), path).toBe(false);
+    }
+    expect(isMediaPath('/rest/getSong.view')).toBe(false);
+    expect(isMediaPath('/rest/streamHack.view')).toBe(false);
   });
 
-  it('does not match a bare user path without the separator', () => {
-    // A prefix test without the trailing slash would also match `/useradmin`.
-    expect(isSensitiveJsonPath('/useradmin')).toBe(false);
-    expect(isSensitiveJsonPath('/restful')).toBe(false);
-  });
-});
-
-describe('SECURITY_HEADERS', () => {
-  it('is the agreed baseline, with nothing missing', () => {
-    // The set is duplicated from Git's on purpose, so a change here is a change to the
-    // security posture and shows up as a diff rather than as a silent omission.
-    expect(SECURITY_HEADERS).toEqual({
-      'X-Content-Type-Options': 'nosniff',
-      'X-Frame-Options': 'DENY',
-      'Referrer-Policy': 'same-origin',
-      'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
-      'Cross-Origin-Opener-Policy': 'same-origin',
-      'Cross-Origin-Resource-Policy': 'same-origin',
-      'Cross-Origin-Embedder-Policy': 'require-corp',
-      'Origin-Agent-Cluster': '?1',
-    });
+  it('does not match a bare path without the separator', () => {
+    expect(isSensitivePath('/restful')).toBe(false);
+    expect(isSensitivePath('/health')).toBe(false);
   });
 });
 
@@ -81,6 +54,7 @@ describe('the headers on a real response', () => {
       }
       // The assertion that would have caught the inherited predicate.
       expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(response.headers.get('x-request-id')).toBeTruthy();
       const body = (await response.json()) as { users: unknown[] };
       expect(body.users.length).toBeGreaterThan(0);
     } finally {
@@ -88,25 +62,23 @@ describe('the headers on a real response', () => {
     }
   });
 
-  it('sends HSTS over https, and the SPA shell gets the CSP', async () => {
-    // The harness origin is https, which is the only scheme a Workers deployment is
-    // reached on. HSTS over plain http would be a pinning risk locally and is ignored
-    // by browsers, which is why `applySecurityHeaders` gates it on the protocol.
+  it('sends HSTS over https, and the SPA shell gets the strict CSP with no inline script', async () => {
     const harness = await createHarness();
     try {
       const response = await harness.fetch(`${ORIGIN}/health`);
       expect(response.status).toBe(200);
       expect(response.headers.get('strict-transport-security')).toBe('max-age=31536000; includeSubDomains');
-      // JSON, not HTML: the CSP belongs to the shell only, and sending it here would be
-      // a header nobody asked for on a surface that is never rendered.
+      // JSON, not HTML: the CSP belongs to the shell only.
       expect(response.headers.get('content-security-policy')).toBeNull();
 
       const shell = await harness.fetch(`${ORIGIN}/`);
       expect(shell.headers.get('content-type')).toContain('text/html');
       const csp = shell.headers.get('content-security-policy') ?? '';
-      // The SPA ships inline scripts and styles from the Vite build, so 'unsafe-inline'
-      // is load-bearing until the build emits stable hashes.
-      expect(csp).toContain("script-src 'self' 'unsafe-inline'");
+      // The old policy said `script-src 'self' 'unsafe-inline'`. The built shell carries only a module script with a
+      // `src`, so the kit's strict policy is enough and nothing can execute an injected inline script.
+      expect(csp).toContain("script-src 'self';");
+      expect(csp).not.toContain("script-src 'self' 'unsafe-inline'");
+      expect(csp).not.toMatch(/script-src[^;]*unsafe-inline/);
       expect(csp).toContain("frame-ancestors 'none'");
     } finally {
       harness.close();
@@ -115,60 +87,61 @@ describe('the headers on a real response', () => {
 });
 
 describe('the rate-limit table', () => {
-  it('splits by surface as a field, not by array index', async () => {
-    // Git slices `RATE_LIMIT_DEFS.slice(0, 3)` / `.slice(3)`, which means inserting a
-    // definition at index 3 silently reclassifies it — a new `/rest` limit would become
-    // a user limit and start being keyed on the wrong identity. The `surface` field
-    // makes that impossible, and this asserts the split is total and disjoint across the
-    // three surfaces the worker now serves.
-    const rest = RATE_LIMIT_DEFS.filter((def) => def.surface === 'rest');
-    const user = RATE_LIMIT_DEFS.filter((def) => def.surface === 'user');
-    const share = RATE_LIMIT_DEFS.filter((def) => def.surface === 'share');
-    expect(rest.length + user.length + share.length).toBe(RATE_LIMIT_DEFS.length);
-    expect(rest.length).toBeGreaterThan(0);
-    expect(user.length).toBeGreaterThan(0);
-    expect(share.length).toBeGreaterThan(0);
-    for (const def of rest) expect(def.path.startsWith('/rest/'), def.path).toBe(true);
-    for (const def of user) expect(def.path.startsWith('/user/'), def.path).toBe(true);
-    for (const def of share) expect(def.path.startsWith('/share/'), def.path).toBe(true);
-  });
-
-  it('gives every definition a reason, so the table can be tuned without archaeology', () => {
-    for (const def of RATE_LIMIT_DEFS) {
-      expect(def.reason.trim().length, def.keyPrefix).toBeGreaterThan(20);
-      expect(def.max, def.keyPrefix).toBeGreaterThan(0);
-      expect(def.windowMs, def.keyPrefix).toBeGreaterThan(0);
+  it('runs `/rest` and `/share` before authentication and `/user` after it', () => {
+    // A rule's key decides its slot: an address key runs before auth, so the auth step itself is throttled, and
+    // the identity key runs after it, so operators behind one NAT do not share a bucket.
+    for (const rule of RATE_LIMITS) {
+      if (rule.path.startsWith('/user/')) expect(rule.key ?? 'identity', rule.keyPrefix).toBe('identity');
+      else expect(rule.key, rule.keyPrefix).toBe('ip');
     }
+    expect(REST_LIMITS.every((limit) => limit.path.startsWith('/rest/'))).toBe(true);
+    expect(RATE_LIMITS.some((rule) => rule.path.startsWith('/share/'))).toBe(true);
+    expect(RATE_LIMITS.some((rule) => rule.path.startsWith('/user/'))).toBe(true);
   });
 
-  it('exports all three registrars, and the worker calls one of each', () => {
-    // The route order in `EdgeSonicWorker` depends on these being separately callable:
-    // `/rest` and `/share` before their routes, `/user` after the auth middleware.
-    // Asserting they are callable is weak, so the ordering itself is asserted in
-    // `worker.int.test.ts`.
-    expect(typeof registerRestRateLimits).toBe('function');
-    expect(typeof registerUserRateLimits).toBe('function');
-    expect(typeof registerShareRateLimits).toBe('function');
+  it('gives every rule a positive budget and window, and no two share a bucket namespace', () => {
+    for (const rule of RATE_LIMITS) {
+      expect(typeof rule.max === 'function' || rule.max > 0, rule.keyPrefix).toBe(true);
+      expect(rule.windowMs, rule.keyPrefix).toBeGreaterThan(0);
+    }
+    const prefixes = [...RATE_LIMITS.map((rule) => rule.keyPrefix), ...REST_LIMITS.map((limit) => limit.keyPrefix)];
+    expect(new Set(prefixes).size).toBe(prefixes.length);
+    for (const limit of REST_LIMITS) expect(limit.reason.trim().length, limit.keyPrefix).toBeGreaterThan(20);
   });
 });
 
 describe('the headers on a share page', () => {
-  it('never caches the capability id, and sends the tight CSP', async () => {
-    // A share id is the whole credential: a cached page hands it to whoever shares the cache,
-    // and a `Referer` leaks it to the next site the visitor follows. The page also renders
-    // attacker-controlled filenames, so it gets `default-src 'none'` rather than the SPA's
-    // policy, which allows inline script.
+  const SHARE_CSP = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+  it('never caches the capability id, sends no Referer, and keeps its exact strict CSP', async () => {
+    // A share id is the whole credential. The page lists attacker-controlled filenames, so it keeps the policy it always had
+    // rather than the kit's `default-src 'self'`, which the kit would otherwise write over it.
+    //
+    // TODO(sdk): kit `securityHeaders.paths` is HTML-only and never applies on a sensitive path, so the override in `app/shareHeaders.ts` stays; see the note there.
     const harness: Harness = await createHarness();
     try {
       const response = await harness.fetch(`${ORIGIN}/share/does-not-exist`);
-      // The 404 is the answer, and the headers must still be there — a miss is exactly the
-      // response a cache would otherwise keep and replay to a later, valid visitor.
+      // The 404 is the answer, and the headers must still be there.
       expect(response.status).toBe(404);
       expect(response.headers.get('cache-control')).toBe('no-store');
       expect(response.headers.get('referrer-policy')).toBe('no-referrer');
-      const csp = response.headers.get('content-security-policy') ?? '';
-      expect(csp).toContain("default-src 'none'");
-      expect(csp).not.toContain('unsafe-inline');
+      expect(response.headers.get('content-security-policy')).toBe(SHARE_CSP);
+      // The rest of the kit's baseline is still there.
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    } finally {
+      harness.close();
+    }
+  });
+
+  it('leaves every other page on the kit policy', async () => {
+    const harness: Harness = await createHarness();
+    try {
+      const shell = await harness.fetch(`${ORIGIN}/`);
+      expect(shell.headers.get('referrer-policy')).toBe('same-origin');
+      expect(shell.headers.get('content-security-policy')).toContain("default-src 'self'");
+      expect(shell.headers.get('content-security-policy')).not.toBe(SHARE_CSP);
+      const lookalike = await harness.fetch(`${ORIGIN}/sharing`);
+      expect(lookalike.headers.get('content-security-policy')).not.toBe(SHARE_CSP);
     } finally {
       harness.close();
     }

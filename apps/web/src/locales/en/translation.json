@@ -13,8 +13,6 @@
   "errors": {
     "pageNotFound": "Page not found",
     "pageNotFoundDescription": "The page you requested does not exist.",
-    "languageLoadFailed": "Unable to load language.",
-    "languageSaveFailed": "Unable to save language.",
     "signInToViewLibraries": "Sign in to view libraries.",
     "signInToViewUsers": "Sign in to view users.",
     "signInToViewImport": "Sign in to import.",
