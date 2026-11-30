@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AlertTriangle, Check, Copy } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { ModalShell } from './ModalShell';
+import { ModalShell } from '@rexezuge/web';
 import { Button, Input, Label, useCopyToClipboard } from '@rexezuge/web';
 
 /**

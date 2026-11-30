@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { t } from 'i18next';
+import { t } from '../i18n';
 import { Plus, RefreshCw, UserPlus } from 'lucide-react';
 import { Badge, Button, Card, CardHeader, CardTitle, EmptyState, Input, Label, LoadingSpinner } from '@rexezuge/web';
 import { listLibraries } from '../services/libraryService';

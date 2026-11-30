@@ -150,7 +150,7 @@ pins it against being widened into something that shadows `/user/me`.
 
 **`pnpm run build`.** The Worker serves `SPA_HTML` from the _last local build_, and both
 `dist/` and `apps/api/src/generated/` are gitignored, so a source change here is inert
-until `vite build` runs again. `scripts/build/verify-spa-shell.ts` rejects a missing,
+until `vite build` runs again. `rexezuge spa-shell verify` rejects a missing,
 stubbed, or mismatched artifact, and it runs in `pnpm run checks`.
 
 It is **also** a CI job now — `spa-shell` in

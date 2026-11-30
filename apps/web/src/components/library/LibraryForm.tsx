@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { t } from 'i18next';
+import { t } from '../../i18n';
 import type { LibraryDraft } from '../../lib/libraryDraft';
 import type { LibrarySummary } from '../../types';
 import { Button, Input, Label } from '@rexezuge/web';

@@ -1,111 +1,23 @@
-import i18n from 'i18next';
-import { initReactI18next } from 'react-i18next';
+/**
+ * The SPA's i18n bootstrap, over the kit's `createSpaI18n`.
+ *
+ * English is the only shipped bundle; a second one is a directory under `locales/` and one tag in `supported`.
+ * Tag resolution (`en-GB` to `en`), the stored-then-browser detection precedence and the lazy bundle loading
+ * are the kit's.
+ */
+import { bundlesByTag, createSpaI18n } from '@rexezuge/web/i18n';
 import en from './locales/en/translation.json';
 
-export const SUPPORTED_LANGUAGES = ['en'] as const;
-
-export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number];
-
-export const LANGUAGE_STORAGE_KEY = 'edge-sonic-user-lng';
-
-const baseResources = {
-  en: { translation: en },
-} as const;
-
-/**
- * The one place a BCP 47-ish tag is canonicalized (`en_us` → `en-US`).
- *
- * Internal rather than exported: it used to be exported as `canonicalizeLanguageTag` for a
- * `lib/locale.ts` that does not exist, so the wrapper had no caller and its comment described a
- * delegation that was never wired. `normalizeLanguage` is the only reader, and one spelling of one
- * function is what keeps normalization from drifting.
- *
- * Local rather than shared because the SPA ships zero `@edge-sonic/*` runtime dependencies.
- */
-function canonicalizeTag(tag: string): string {
-  const normalized = tag.trim().replaceAll('_', '-');
-  const parts = normalized.split('-').filter(Boolean);
-  if (parts.length === 0) return 'en';
-  const language = (parts[0] ?? 'en').toLowerCase();
-  if (parts.length === 1) return language;
-  const rest = parts.slice(1).map((part: string) => (part.length === 2 ? part.toUpperCase() : part.toLowerCase()));
-  return [language, ...rest].join('-');
-}
+export const spaI18n = createSpaI18n({
+  supported: ['en'],
+  fallback: 'en',
+  resources: { en },
+  // A static glob, so Vite emits one chunk per locale instead of a variable dynamic import.
+  loaders: bundlesByTag(import.meta.glob('./locales/*/translation.json')),
+  storageKey: 'edge-sonic-user-lng',
+});
 
 /**
- * A tag the SPA has a bundle for, defaulting to English.
- *
- * The base-language fallback is what makes `en-GB` resolve to `en`: the bundles are per-language,
- * so a regional variant has no bundle of its own and the language part is the answer. An exact
- * match is preferred where one exists.
+ * `t` bound to the app's instance, for modules that translate outside a hook.
  */
-export function normalizeLanguage(tag: string | null | undefined): SupportedLanguage {
-  if (!tag || typeof tag !== 'string') return 'en';
-  const canonical = canonicalizeTag(tag);
-  if ((SUPPORTED_LANGUAGES as readonly string[]).includes(canonical)) {
-    return canonical as SupportedLanguage;
-  }
-  const base = canonical.split('-', 1)[0]?.toLowerCase() ?? 'en';
-  const match = (SUPPORTED_LANGUAGES as readonly string[]).find((l) => l.toLowerCase() === base);
-  return (match || 'en') as SupportedLanguage;
-}
-
-export function detectInitialLanguage(): SupportedLanguage {
-  try {
-    const stored = typeof localStorage === 'undefined' ? null : localStorage.getItem(LANGUAGE_STORAGE_KEY);
-    if (stored) return normalizeLanguage(stored);
-  } catch {
-    // Ignore storage errors (private mode) and fall through.
-  }
-  try {
-    const nav = typeof navigator === 'undefined' ? null : navigator.language;
-    if (nav) return normalizeLanguage(nav);
-  } catch {
-    // Ignore and fall through to default.
-  }
-  return 'en';
-}
-
-const loadedLanguages = new Set<string>(['en']);
-
-// Static glob so Vite emits one chunk per locale instead of relying on a
-// variable dynamic import (which warns INEFFECTIVE_DYNAMIC_IMPORT and can 404
-// under Workers Assets serving).
-const localeModules = import.meta.glob('./locales/*/translation.json');
-
-export async function loadLanguage(lng: string): Promise<void> {
-  const normalized = normalizeLanguage(lng);
-  if (loadedLanguages.has(normalized)) {
-    await i18n.changeLanguage(normalized);
-    return;
-  }
-  const loader = localeModules[`./locales/${normalized}/translation.json`];
-  if (!loader) {
-    // Bundle not shipped yet — stay on English instead of failing.
-    await i18n.changeLanguage('en');
-    return;
-  }
-  let dict: Record<string, unknown>;
-  try {
-    const mod = (await loader()) as { default: Record<string, unknown> };
-    dict = mod.default;
-  } catch (error) {
-    console.error(`Failed to load language bundle: ${normalized}`, error);
-    throw error instanceof Error ? error : new Error(`Failed to load language bundle: ${normalized}`);
-  }
-  i18n.addResourceBundle(normalized, 'translation', dict, true, true);
-  loadedLanguages.add(normalized);
-  await i18n.changeLanguage(normalized);
-}
-
-if (!i18n.isInitialized) {
-  void i18n.use(initReactI18next).init({
-    resources: baseResources,
-    lng: detectInitialLanguage(),
-    fallbackLng: 'en',
-    supportedLngs: [...SUPPORTED_LANGUAGES],
-    defaultNS: 'translation',
-    interpolation: { escapeValue: false },
-    returnEmptyString: false,
-  });
-}
+export const { t } = spaI18n;

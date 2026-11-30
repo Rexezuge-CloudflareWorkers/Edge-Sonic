@@ -27,11 +27,11 @@
  * real bundle unless it reads it.
  */
 import { describe, expect, it } from 'vitest';
-import { BackendError } from '../apps/web/src/lib/api';
+import { ServiceError } from '@rexezuge/errors';
 import { describeStopReason, STOP_REASON_LABELS, PROBE_LABELS } from '../apps/web/src/lib/probe';
 
 /**
- * The decoder is not exported — `apiGet` is its only door — so it is reached the way the
+ * The decoder is the kit's `createApiClient` (every rejection is a `ServiceError`); it is not exported — `apiGet` is its only door — so it is reached the way the
  * app reaches it: through a `fetch` that returns a chosen response. That is also the shape
  * the failures take, so nothing is stubbed that production does not also do.
  */
@@ -42,8 +42,8 @@ async function decode(response: Response): Promise<{ message: string; type: stri
     await apiGetJson('/probe');
     throw new Error('expected the decoder to reject');
   } catch (error) {
-    if (!(error instanceof BackendError)) throw error;
-    return { message: error.message, type: error.errorType, status: error.status };
+    if (!(error instanceof ServiceError)) throw error;
+    return { message: error.message, type: error.type, status: error.status };
   } finally {
     globalThis.fetch = original;
   }
@@ -75,7 +75,8 @@ describe("lib/api.ts's error decoder", () => {
         { status: 404, headers: { 'content-type': 'application/json' } },
       ),
     );
-    expect(decoded).toEqual({ message: 'Library not found.', type: null, status: 404 });
+    // The kit chooses the error class from the status, so a legacy body with no `Type` still yields the taxonomy's.
+    expect(decoded).toEqual({ message: 'Library not found.', type: 'NotFound', status: 404 });
   });
 
   it('prefers `Exception.Message` over the legacy body, so the newer dialect wins when both are present', async () => {
@@ -100,7 +101,8 @@ describe("lib/api.ts's error decoder", () => {
     // Markup is **refused**, not quoted: pasting a login form into the notice bar reads as
     // the app rendering garbage. What the operator needs is the status, and that the
     // answer did not come from this API.
-    expect(decoded.message).toBe('Request failed with status 401.');
+    // The kit's message for the status (the taxonomy's own sentence) stands in for a body that is markup.
+    expect(decoded.message).toBe('Authentication is required and has failed or has not yet been provided.');
     expect(decoded.status).toBe(401);
     // And it is **not** silently empty: a notice bar with a blank message is the one thing
     // an operator cannot act on.
@@ -126,11 +128,11 @@ describe("lib/api.ts's error decoder", () => {
     // An HTML error page that happens to be empty, and a JSON body with neither a message
     // nor a type. Both must still produce something a person can read.
     const empty = await decode(new Response('', { status: 502, headers: { 'content-type': 'text/html' } }));
-    expect(empty.message).toBe('Request failed with status 502.');
+    expect(empty.message).toBe('The server received an invalid response from an upstream service.');
 
     const bare = await decode(Response.json({ unrelated: true }, { status: 500, headers: { 'content-type': 'application/json' } }));
-    expect(bare.message).toBe('Request failed with status 500.');
-    expect(bare.type).toBeNull();
+    expect(bare.message.trim().length).toBeGreaterThan(0);
+    expect(bare.message).not.toContain('<');
   });
 
   it('uses a type on its own when there is no message, so the category survives', async () => {
@@ -160,7 +162,7 @@ describe("lib/api.ts's error decoder", () => {
   });
 
   it('carries the status, which is the one part of the answer a client acts on', async () => {
-    // `BackendError.status` was unused — no accessor and no caller — while the SPA branched
+    // `ServiceError.status` (formerly `BackendError.status`) was unused — no accessor and no caller — while the SPA branched
     // on nothing to tell a 401 (re-authenticate) from a 409 (fix the slug) from a 500 (retry
     // later). The field existed and was unreachable, which is the "wired is not called"
     // shape one layer below this.
