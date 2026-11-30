@@ -34,7 +34,6 @@
  */
 import { AbstractEntrypointWorker } from '@rexezuge/runtime';
 import type { WorkerExecutionContext, WorkerScheduledController } from '@rexezuge/runtime';
-import { isD1DailyLimitError } from '@rexezuge/d1';
 import { createApiApp } from '@rexezuge/http/hono';
 import type { ApiApp } from '@rexezuge/http/hono';
 import { AppConfiguration } from '@edge-sonic/backend-runtime/config';
@@ -50,7 +49,7 @@ import { registerContractRoutes } from '../user/contractRoutes';
 import { scopeMiddleware } from '../middleware';
 import { dispatchRest } from '../rest/dispatch';
 import { SPA_HTML } from '../generated/spa-shell';
-import { allowanceMessage } from '../app/allowanceMessage';
+import { dailyLimit } from '../app/dailyLimit';
 import { withShareHeaders } from '../app/shareHeaders';
 import { userAccessAuth } from '../app/auth';
 import { RATE_LIMITS, REST_RATE_LIMITERS } from '../app/rateLimits';
@@ -79,12 +78,11 @@ function buildApp(): ApiApp<Cloudflare.Env> {
     sensitivePaths: ['/user/*', isSensitivePath, '/share/*'],
     securityHeaders: { crossOriginResourcePolicy: { paths: MEDIA_PATHS.map((match) => ({ match, policy: 'cross-origin' as const })) } },
     hardening: { contentType: { paths: ['/user/*'] } },
-    errors: { dailyLimit: isD1DailyLimitError, shapes: ERROR_SHAPES },
+    errors: { dailyLimit, shapes: ERROR_SHAPES },
     auth: { '/user/*': userAccessAuth() },
     rateLimits: RATE_LIMITS,
     docs: false,
     hooks: {
-      afterAuth: [{ path: '/user/*', handler: allowanceMessage }],
       beforeAuth: [
         // `/rest` limits answer in the Subsonic envelope, in the format the client asked for.
         ...REST_RATE_LIMITERS,

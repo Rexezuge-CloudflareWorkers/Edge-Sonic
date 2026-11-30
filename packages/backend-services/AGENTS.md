@@ -575,7 +575,7 @@ convenience**:
   their own status.
 - The `/user` surface is mapped by the kit's `mapError` → `{Exception:{Type,Message}}` with the status the SPA reads. A 4xx
   keeps its message; a 5xx is masked to the kit's generic one (English, no longer localized). A spent D1 allowance keeps the
-  operator sentence through `apps/api/src/app/allowanceMessage.ts`.
+  operator sentence through the `errors.dailyLimit` detector in `apps/api/src/app/dailyLimit.ts` (the kit exposes its `message` on the 503).
 
 **The reference project's argument against `Exception` applies to `/rest` only.** A
 Subsonic client branches on the envelope, so a 401 with an unrecognized body renders as
