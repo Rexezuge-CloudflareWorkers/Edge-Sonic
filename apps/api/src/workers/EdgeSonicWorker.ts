@@ -51,6 +51,7 @@ import { scopeMiddleware } from '../middleware';
 import { dispatchRest } from '../rest/dispatch';
 import { SPA_HTML } from '../generated/spa-shell';
 import { allowanceMessage } from '../app/allowanceMessage';
+import { withShareHeaders } from '../app/shareHeaders';
 import { userAccessAuth } from '../app/auth';
 import { RATE_LIMITS, REST_RATE_LIMITERS } from '../app/rateLimits';
 import { ERROR_SHAPES } from '../app/restShapes';
@@ -155,7 +156,7 @@ class EdgeSonicWorker extends AbstractEntrypointWorker {
         logger.error('[config] validation failed');
       }
     }
-    return await this.app.fetch(request, env, ctx);
+    return withShareHeaders(request, await this.app.fetch(request, env, ctx));
   }
 
   /**

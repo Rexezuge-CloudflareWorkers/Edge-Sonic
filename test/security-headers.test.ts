@@ -111,21 +111,37 @@ describe('the rate-limit table', () => {
 });
 
 describe('the headers on a share page', () => {
-  it('never caches the capability id, and does not leak it in a Referer', async () => {
-    // A share id is the whole credential: a cached page hands it to whoever shares the cache, and a `Referer` leaks it
-    // to the next site the visitor follows. The kit's `same-origin` referrer policy sends none cross-origin.
+  const SHARE_CSP = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+  it('never caches the capability id, sends no Referer, and keeps its exact strict CSP', async () => {
+    // A share id is the whole credential. The page lists attacker-controlled filenames, so it keeps the policy it always had
+    // rather than the kit's `default-src 'self'`, which the kit would otherwise write over it.
     //
-    // TODO(sdk): the page used to send `default-src 'none'`; the kit's CSP is one policy for every HTML response
-    // (`default-src 'self'`, no inline script). The page renders no script and escapes every value, so the script
-    // guarantee is unchanged, but the policy is looser for images and styles. Proposed fix: a per-path CSP option.
+    // TODO(sdk): per-path CSP/Referrer-Policy narrowing would replace the local override in `app/shareHeaders.ts`.
     const harness: Harness = await createHarness();
     try {
       const response = await harness.fetch(`${ORIGIN}/share/does-not-exist`);
-      // The 404 is the answer, and the headers must still be there: a miss is exactly the response a cache would
-      // otherwise keep and replay to a later, valid visitor.
+      // The 404 is the answer, and the headers must still be there.
       expect(response.status).toBe(404);
       expect(response.headers.get('cache-control')).toBe('no-store');
-      expect(response.headers.get('referrer-policy')).toBe('same-origin');
+      expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+      expect(response.headers.get('content-security-policy')).toBe(SHARE_CSP);
+      // The rest of the kit's baseline is still there.
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    } finally {
+      harness.close();
+    }
+  });
+
+  it('leaves every other page on the kit policy', async () => {
+    const harness: Harness = await createHarness();
+    try {
+      const shell = await harness.fetch(`${ORIGIN}/`);
+      expect(shell.headers.get('referrer-policy')).toBe('same-origin');
+      expect(shell.headers.get('content-security-policy')).toContain("default-src 'self'");
+      expect(shell.headers.get('content-security-policy')).not.toBe(SHARE_CSP);
+      const lookalike = await harness.fetch(`${ORIGIN}/sharing`);
+      expect(lookalike.headers.get('content-security-policy')).not.toBe(SHARE_CSP);
     } finally {
       harness.close();
     }

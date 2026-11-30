@@ -115,8 +115,7 @@ describe('the landing page', () => {
   it('never puts the capability in a Referer or a shared cache', async () => {
     const created = await createShare(harness, { id: SKINNY_LOVE });
     const response = await harness.fetch(sharePageUrl(created.id));
-    // The kit's `same-origin` policy sends no `Referer` to any other site, which is what `no-referrer` was for.
-    expect(response.headers.get('referrer-policy')).toBe('same-origin');
+    expect(response.headers.get('referrer-policy')).toBe('no-referrer');
     expect(response.headers.get('cache-control')).toBe('no-store');
   });
 });

@@ -16,7 +16,7 @@ Scope: `apps/api/**`. Parent index: `../../AGENTS.md`.
 - `src/app/` — what configures the kit: `auth.ts` (Access, with the environment allow-list bypass), `rateLimits.ts`
   (the rule table; `/rest` limiters answer in the requested Subsonic format), `restShapes.ts` (kit rejections on `/rest`
   become Subsonic envelopes, `/share` plain text), `mediaPaths.ts` (the three media endpoints whose
-  `Cross-Origin-Resource-Policy` is relaxed), `allowanceMessage.ts` (the spent-D1-allowance sentence on `/user`).
+  `Cross-Origin-Resource-Policy` is relaxed), `allowanceMessage.ts` (the spent-D1-allowance sentence on `/user`), `shareHeaders.ts` (the share page's `default-src 'none'` CSP and `no-referrer`, applied to the final response because the kit writes its own headers after `next()` and would overwrite a route's).
 - `src/user/contractRoutes.ts` — the `/user` endpoints that are `@edge-sonic/contracts` definitions (the current operator
   and user management). The rest are listed in `docs/agents/contracts-todo.md`.
 - `src/endpoints/BaseRoute.ts` — the shared `WorkerEnv` / `UserContext` types and the
@@ -239,8 +239,8 @@ was never applied to anything: `/user/me` and `/user/users` shipped with no
 `Cache-Control`. Nothing else in the app would have said so, because the Subsonic envelope
 sets its own `no-store` and the tests that existed all passed. `/share/` joined it because a
 share id **is** the credential: a cached page hands the capability to whoever shares the
-cache. The share route also overrides `Referrer-Policy` to `no-referrer` and its CSP to
-`default-src 'none'`, since the page lists attacker-controlled filenames. Asserted in
+cache. The worker also sets `Referrer-Policy: no-referrer` and the CSP
+`default-src 'none'` on every `/share` response (`app/shareHeaders.ts`, after the kit's headers), since the page lists attacker-controlled filenames. Asserted in
 `test/security-headers.test.ts`.
 
 ## The list shapes, and the one element that is not a record
