@@ -169,9 +169,17 @@ function describeDropped(t: Translate, songs: number, libraries: number, billedR
  * pulling in `i18next`. `react-i18next`'s `TFunction` is not referenced here on purpose: that
  * would make this file's types depend on a package the browser bundle does not ship, which is
  * the coupling `lib/probe.ts` exists to avoid.
+ *
+ * The third argument is an **overload**, not an optional parameter. i18next 27 spells its own
+ * signatures as a union of argument tuples, and a single optional third element matches neither
+ * tuple — the two-argument form has no such element and the three-argument form requires it — so
+ * `TFunction` stops being assignable to this type even though every call this module makes is
+ * one i18next accepts. Declaring the two arities separately is what keeps the structural type
+ * compatible without importing the package.
  */
 interface Translate {
-  (key: string, fallback: string, vars?: Record<string, string | number>): string;
+  (key: string, fallback: string): string;
+  (key: string, fallback: string, vars: Record<string, string | number>): string;
 }
 
 export {
