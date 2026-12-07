@@ -84,7 +84,7 @@ function createKvCache(namespace?: KvNamespaceLike | null, meter?: SubrequestMet
   return new KitKvCache<KvDomainName>(namespace, meter, KV_DOMAINS);
 }
 
-export { COOLDOWN_MS, FAILURE_THRESHOLD, resetBreakerForTests } from '@rexezuge/runtime';
+export { COOLDOWN_MS, FAILURE_THRESHOLD } from '@rexezuge/runtime';
 export { createKvCache };
 export type { KvCache };
 export type { KvNamespaceLike, KvPutOptions } from '@rexezuge/runtime';

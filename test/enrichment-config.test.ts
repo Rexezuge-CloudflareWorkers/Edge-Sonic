@@ -22,7 +22,8 @@ import {
   DEFAULT_TAG_READ_TAIL_BYTES,
   MAX_PAGE_SIZE_CEILING,
 } from '@edge-sonic/backend-runtime/config';
-import { createKvCache, KV_DOMAINS, resetBreakerForTests } from '@edge-sonic/backend-runtime/kv';
+import { createKvCache, KV_DOMAINS } from '@edge-sonic/backend-runtime/kv';
+import { resetBreakerForTests } from '@rexezuge/runtime/testing';
 import { createLogger, setLogLevel } from '@edge-sonic/backend-runtime/logger';
 import { resolveKey } from '@edge-sonic/backend-services/composition';
 import { EnrichmentService } from '@edge-sonic/backend-services/index';
