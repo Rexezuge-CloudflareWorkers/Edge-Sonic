@@ -10,8 +10,8 @@ catalogs:
       specifier: 1.22.1
       version: 1.22.1
     '@rexezuge/contracts':
-      specifier: 1.22.1
-      version: 1.22.1
+      specifier: 2.0.0
+      version: 2.0.0
     '@rexezuge/d1':
       specifier: 1.22.1
       version: 1.22.1
@@ -197,7 +197,7 @@ importers:
         version: link:../../packages/subsonic
       '@rexezuge/contracts':
         specifier: 'catalog:'
-        version: 1.22.1(zod@4.6.7)
+        version: 2.0.0(zod@4.6.7)
       '@rexezuge/d1':
         specifier: 'catalog:'
         version: 1.22.1
@@ -277,7 +277,7 @@ importers:
         version: link:../../packages/contracts
       '@rexezuge/contracts':
         specifier: 'catalog:'
-        version: 1.22.1(zod@4.6.7)
+        version: 2.0.0(zod@4.6.7)
       '@rexezuge/errors':
         specifier: 'catalog:'
         version: 1.22.1
@@ -428,7 +428,7 @@ importers:
     dependencies:
       '@rexezuge/contracts':
         specifier: 'catalog:'
-        version: 1.22.1(zod@4.6.7)
+        version: 2.0.0(zod@4.6.7)
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -504,7 +504,7 @@ importers:
         version: link:../packages/webdav
       '@rexezuge/contracts':
         specifier: 'catalog:'
-        version: 1.22.1(zod@4.6.7)
+        version: 2.0.0(zod@4.6.7)
       '@rexezuge/d1':
         specifier: 'catalog:'
         version: 1.22.1
@@ -1180,6 +1180,14 @@ packages:
 
   '@rexezuge/contracts@1.22.1':
     resolution: {integrity: sha512-C08wPQ+xCTJr5da6HmC8eFMuNcDF3raKKeCbRfhU6moEwNJ0Hfc3S/EObhuuBSPvupmiviXcz72uPcol/V3WLA==}
+    peerDependencies:
+      zod: ^4.4.3
+    peerDependenciesMeta:
+      zod:
+        optional: true
+
+  '@rexezuge/contracts@2.0.0':
+    resolution: {integrity: sha512-7gBe4CMmbt5BBIaQhk/ZaTCdmBJEAr6IFpIls8YqG+qIWXfLPNeVf6tKA3tB+KjV6HtgYtBV2n949h5RYcFntw==}
     peerDependencies:
       zod: ^4.4.3
     peerDependenciesMeta:
@@ -3494,6 +3502,10 @@ snapshots:
       - zod
 
   '@rexezuge/contracts@1.22.1(zod@4.6.7)':
+    optionalDependencies:
+      zod: 4.6.7
+
+  '@rexezuge/contracts@2.0.0(zod@4.6.7)':
     optionalDependencies:
       zod: 4.6.7
 
