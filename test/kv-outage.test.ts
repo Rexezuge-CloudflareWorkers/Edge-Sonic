@@ -16,7 +16,8 @@
  * a status-code assertion cannot see.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createKvCache, resetBreakerForTests } from '@edge-sonic/backend-runtime/kv';
+import { createKvCache } from '@edge-sonic/backend-runtime/kv';
+import { resetBreakerForTests } from '@rexezuge/runtime/testing';
 import { sniffImageType } from '@edge-sonic/media-tags';
 import { deadKv, fakeKv } from './helpers/fakeKv';
 
