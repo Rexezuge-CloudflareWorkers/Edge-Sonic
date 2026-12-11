@@ -168,9 +168,17 @@ function serveEntry(entry: DavEntry, range: string | null): Response {
   const contentType = entry.contentType ?? 'application/octet-stream';
   const body = entry.body;
 
+  // The entry's etag rides on GET responses too, as it does on a real origin: a
+  // double that only reports it in the PROPFIND listing cannot show a passthrough
+  // forwarding it, and cannot answer a conditional request.
+  const etagHeaders: Record<string, string> = entry.etag === undefined ? {} : { ETag: entry.etag };
+
   if (range === null) {
     const whole = body ?? new Uint8Array(total);
-    return new Response(asBody(whole), { status: 200, headers: { 'Content-Type': contentType, 'Content-Length': String(whole.length) } });
+    return new Response(asBody(whole), {
+      status: 200,
+      headers: { 'Content-Type': contentType, 'Content-Length': String(whole.length), ...etagHeaders },
+    });
   }
 
   const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
@@ -195,6 +203,7 @@ function serveEntry(entry: DavEntry, range: string | null): Response {
       'Content-Length': String(slice.length),
       'Content-Range': `bytes ${start}-${start + slice.length - 1}/${total}`,
       'Accept-Ranges': 'bytes',
+      ...etagHeaders,
     },
   });
 }

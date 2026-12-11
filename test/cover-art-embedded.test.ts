@@ -203,7 +203,23 @@ describe('getCoverArt with embedded artwork', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toBe('image/jpeg');
-    const bytes = new Uint8Array(await response.arrayBuffer());
+    // A real picture keeps the day-long policy the placeholder lost, and carries a
+    // content-hash validator so a client can revalidate instead of re-downloading.
+    expect(response.headers.get('cache-control')).toBe('public, max-age=86400');
+    const etag = response.headers.get('etag');
+    expect(etag).toMatch(/^"sha256-[0-9a-f]{64}"$/);
+    // Strong means content-derived: the same bytes mint the same validator on the
+    // next request (here, out of KV), and a revalidation answers `304`.
+    const revalidated = await harness.fetch(coverUrl(subsonicId('al', ALBUM_DIR)), undefined, { headers: { 'If-None-Match': etag ?? '' } });
+    expect(revalidated.status).toBe(304);
+    expect((await revalidated.arrayBuffer()).byteLength).toBe(0);
+    // A validator for different bytes must not match: answering `304` to it would
+    // leave the client showing the old picture forever.
+    const stale = await harness.fetch(coverUrl(subsonicId('al', ALBUM_DIR)), undefined, {
+      headers: { 'If-None-Match': '"sha256-0000000000000000000000000000000000000000000000000000000000000000"' },
+    });
+    expect(stale.status).toBe(200);
+    const bytes = new Uint8Array(await stale.arrayBuffer());
     // The real bytes, not a placeholder: the 1×1 PNG is 70 bytes and starts `89 50`.
     expect(bytes.byteLength).toBe(COVER.byteLength);
     expect([...bytes]).toEqual([...COVER]);
@@ -265,6 +281,23 @@ describe('getCoverArt with embedded artwork', () => {
     expect(bytes.byteLength).toBeGreaterThan(0);
     // A PNG signature: a decodable image, which is the entire point of the placeholder.
     expect([...bytes.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+
+    // **But it must not be cached.** The placeholder is also served when the probe
+    // failed transiently (a slow cold extraction, an origin hiccup), and a valid
+    // image with a day-long cache policy is how one slow first load became a
+    // permanently blank cover in a client while the server returned the real
+    // picture. Measured live: 5.8 s cold against 1.4 s warm on the track that
+    // reported it. Asserting the body alone would pass with `max-age=86400` back.
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    const etag = response.headers.get('etag');
+    expect(etag).toMatch(/^"sha256-[0-9a-f]{64}"$/);
+
+    // Revalidation still works under `no-store`: a client that re-asks with the
+    // validator gets `304` and no body, instead of a fresh download of the same
+    // transparent pixel every time.
+    const revalidated = await harness.fetch(coverUrl(subsonicId('al', ALBUM_DIR)), undefined, { headers: { 'If-None-Match': etag ?? '' } });
+    expect(revalidated.status).toBe(304);
+    expect((await revalidated.arrayBuffer()).byteLength).toBe(0);
   });
 
   it('caches the extracted picture, so a grid of covers does not re-read the origin', async () => {

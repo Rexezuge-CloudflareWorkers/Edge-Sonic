@@ -259,6 +259,16 @@ describe('getCoverArt', () => {
     // A wrong `Content-Type` makes a browser download the JPEG as a file, and a wrong
     // `image/*` on HTML makes a client render it inline.
     expect(response.headers.get('content-type')).toBe('image/jpeg');
+    expect(response.headers.get('cache-control')).toBe('public, max-age=86400');
+    // The sidecar's validator is the origin's own, forwarded untouched by the
+    // passthrough allowlist — the one for this fixture's `cover.jpg` entry. A
+    // revalidation with it answers `304` rather than the full picture again.
+    expect(response.headers.get('etag')).toBe('"e"');
+    const revalidated = await harness.fetch(harness.restUrl('getCoverArt', { id: harness.ids.album }), undefined, {
+      headers: { 'If-None-Match': '"e"' },
+    });
+    expect(revalidated.status).toBe(304);
+    expect((await revalidated.arrayBuffer()).byteLength).toBe(0);
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(COVER);
   });
 
