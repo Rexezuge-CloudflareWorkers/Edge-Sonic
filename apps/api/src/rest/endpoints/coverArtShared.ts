@@ -16,6 +16,7 @@ import type { RestContext } from '../context';
 import { compareAlbumTracks } from '../albumIdentity';
 import type { PassthroughResponse } from './media';
 import { passthrough } from './media';
+import { ART_CACHE_CONTROL, PLACEHOLDER_CACHE_CONTROL, etagFor, ifNoneMatchMatches, notModified } from './coverEtag';
 
 const logger = createLogger('coverArt');
 
@@ -79,9 +80,18 @@ interface AlbumTarget {
 
 /**
  * The 1×1 transparent PNG, as a response.
+ *
+ * `no-store`, never the day-long policy a real picture gets — see
+ * `PLACEHOLDER_CACHE_CONTROL`. The bytes are a constant, so the validator is a
+ * content hash like any other, and a revalidation answers `304`.
  */
-function placeholderImage(): Response {
-  return new Response(PLACEHOLDER_PNG, { status: 200, headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' } });
+async function placeholderImage(context: RestContext): Promise<Response> {
+  const etag = await etagFor(PLACEHOLDER_PNG);
+  if (ifNoneMatchMatches(context.request.headers.get('if-none-match'), etag)) return notModified(etag, PLACEHOLDER_CACHE_CONTROL);
+  return new Response(PLACEHOLDER_PNG, {
+    status: 200,
+    headers: { 'Content-Type': 'image/png', 'Cache-Control': PLACEHOLDER_CACHE_CONTROL, ETag: etag },
+  });
 }
 
 /**
@@ -96,10 +106,18 @@ async function forwardCoverFile(library: LibraryRow, folder: string, context: Re
   let upstream: Response;
   try {
     upstream = await client.get(folder, { timeoutMs: context.streamTimeoutMs });
-  } catch {
-    return { response: placeholderImage() };
+  } catch (error) {
+    // Logged, because the placeholder is otherwise indistinguishable from "this
+    // album has no art": a fetch that threw is a fault in the origin or the
+    // network, and the next request may succeed — which a client only learns if
+    // the answer was not cached (see `PLACEHOLDER_CACHE_CONTROL`).
+    logger.warn('[coverArt] sidecar fetch failed; serving the placeholder', folder, error);
+    return { response: await placeholderImage(context) };
   }
-  if (!upstream.ok) return { response: placeholderImage() };
+  if (!upstream.ok) {
+    logger.warn('[coverArt] sidecar fetch answered', upstream.status, 'for', folder, '; serving the placeholder');
+    return { response: await placeholderImage(context) };
+  }
 
   const response = passthrough(upstream);
   const declared = response.headers.get('content-type');
@@ -107,7 +125,16 @@ async function forwardCoverFile(library: LibraryRow, folder: string, context: Re
     const byExtension = IMAGE_CONTENT_TYPES[folder.slice(folder.lastIndexOf('.') + 1).toLowerCase()];
     if (byExtension) response.headers.set('content-type', byExtension);
   }
-  response.headers.set('Cache-Control', 'public, max-age=86400');
+  response.headers.set('Cache-Control', ART_CACHE_CONTROL);
+  // The origin's own validator, forwarded by `passthrough`, is the sidecar's
+  // content hash for free — the bytes stream through untouched, so nothing here
+  // may buffer them to hash them. A client that revalidates with it gets a `304`
+  // and no body re-sent to it; an origin that sent no validator simply means the
+  // full picture goes again, as before.
+  const etag = response.headers.get('etag');
+  if (etag !== null && ifNoneMatchMatches(context.request.headers.get('if-none-match'), etag)) {
+    return { response: notModified(etag, ART_CACHE_CONTROL) };
+  }
   return { response };
 }
 
@@ -186,15 +213,24 @@ async function coverForTarget(
 
   const embedded = await embeddedArtFor(target, library, context);
   if (embedded !== null) {
+    const etag = await etagFor(embedded.data);
+    if (ifNoneMatchMatches(context.request.headers.get('if-none-match'), etag)) {
+      return { response: notModified(etag, ART_CACHE_CONTROL) };
+    }
     return {
       response: new Response(embedded.data.slice(), {
         status: 200,
-        headers: { 'Content-Type': embedded.mimeType, 'Cache-Control': 'public, max-age=86400' },
+        headers: { 'Content-Type': embedded.mimeType, 'Cache-Control': ART_CACHE_CONTROL, ETag: etag },
       }),
     };
   }
 
-  return { response: placeholderImage() };
+  // Debug, not warn: an album with no art anywhere is an ordinary answer, and it
+  // repeats on every view. The warn-level cases are the failures above — a sidecar
+  // fetch that threw or answered non-OK — where the placeholder is masking a fault
+  // a retry would fix, and where the `no-store` policy is what lets the retry land.
+  logger.debug('[coverArt] no sidecar and no embedded artwork; serving the placeholder', target.dirPath);
+  return { response: await placeholderImage(context) };
 }
 
 async function findCoverIn(library: LibraryRow, dirPath: string, context: RestContext): Promise<string | null> {
